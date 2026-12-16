@@ -706,8 +706,19 @@
       </button>
 
       <!-- Aviso breve al cambiar canción con swipe o siguiendo al director -->
-      <div class="swipe-toast-pill" *ngIf="swipeBannerText">
+      <div class="swipe-toast-pill" *ngIf="swipeBannerText && !activeLiveCue">
         {{ swipeBannerText }}
+      </div>
+
+      <!-- Banner de Señal / Mensaje Rápido en Vivo del Director (alta visibilidad) -->
+      <div
+        class="live-cue-alert-banner"
+        *ngIf="activeLiveCue"
+        [ngClass]="'cue-tone-' + (activeLiveCue.tone || 'accent')"
+        (click)="dismissLiveCueBanner($event)"
+        title="Toca para cerrar">
+        <span class="live-cue-alert-text">{{ activeLiveCue.text }}</span>
+        <span class="live-cue-alert-sub">Señal del Director · toca para ocultar</span>
       </div>
 
       <!-- Encabezado (visible fuera de pantalla completa) -->
@@ -768,6 +779,16 @@
             (click)="cycleAutoScrollSpeed($event)"
             title="Cambiar velocidad de auto-scroll">
             ⚡ {{ getAutoScrollSpeedLabel() }}
+          </button>
+
+          <button
+            type="button"
+            class="tool-pill-btn cue-trigger-btn"
+            [class.active]="showQuickCuePanel"
+            *ngIf="isLeadingLive"
+            (click)="toggleQuickCuePanel($event)"
+            title="Enviar mensaje rápido en vivo (Instrumentación, Final, Se repite...)">
+            📢 Señal
           </button>
 
           <button
@@ -834,6 +855,33 @@
         </div>
       </div>
 
+      <!-- Panel rápido de Señales en Vivo (solo Director cuando dirige en vivo) -->
+      <div
+        class="quick-cue-drawer"
+        *ngIf="isLeadingLive && showQuickCuePanel"
+        (click)="$event.stopPropagation()">
+        <div class="quick-cue-drawer-header">
+          <span>📢 Enviar señal rápida en vivo</span>
+          <button type="button" class="quick-cue-close" (click)="showQuickCuePanel = false">✕</button>
+        </div>
+        <div class="quick-cue-grid">
+          <button
+            type="button"
+            class="quick-cue-chip"
+            *ngFor="let preset of quickCuePresets"
+            [ngClass]="'chip-' + preset.tone"
+            (click)="sendQuickCue(preset.text, preset.tone, $event)">
+            {{ preset.label }}
+          </button>
+          <button
+            type="button"
+            class="quick-cue-chip chip-custom"
+            (click)="sendCustomQuickCue($event)">
+            ✏️ Mensaje libre...
+          </button>
+        </div>
+      </div>
+
       <!-- HUD flotante discreto en pantalla completa (solo aparece 4s al tocar la pantalla) -->
       <div
         class="fs-tap-hud"
@@ -861,6 +909,15 @@
           (click)="cycleAutoScrollSpeed($event)"
           title="Velocidad">
           ⚡ {{ getAutoScrollSpeedLabel() }}
+        </button>
+        <button
+          type="button"
+          class="hud-btn hud-cue-btn"
+          [class.active]="showQuickCuePanel"
+          *ngIf="isLeadingLive"
+          (click)="toggleQuickCuePanel($event)"
+          title="Enviar señal en vivo">
+          📢 Señal
         </button>
         <button
           type="button"

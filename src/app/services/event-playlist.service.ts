@@ -15,6 +15,13 @@ export interface PlaylistSongItem {
   lead?: string;
 }
 
+export interface PlaylistLiveCue {
+  id: string;
+  text: string;
+  tone?: 'info' | 'warning' | 'danger' | 'accent';
+  sentAt?: number;
+}
+
 export interface PlaylistLiveSession {
   active: boolean;
   currentIndex: number;
@@ -24,6 +31,7 @@ export interface PlaylistLiveSession {
   scrollRatio?: number;
   isAutoScrolling?: boolean;
   autoScrollSpeed?: 'super-slow' | 'slow' | 'medium' | 'fast';
+  quickCue?: PlaylistLiveCue | null;
   leaderName?: string;
   leaderUid?: string;
   updatedAt?: any;

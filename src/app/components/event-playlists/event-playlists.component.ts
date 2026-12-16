@@ -7,6 +7,7 @@ import { WakeLockService } from '../../services/wake-lock.service';
 import {
   EventPlaylist,
   EventPlaylistService,
+  PlaylistLiveCue,
   PlaylistSongItem
 } from '../../services/event-playlist.service';
 import Swal from 'sweetalert2';
@@ -109,11 +110,27 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   // Modo "Seguir al Director" en tiempo real (espejo completo)
   isLeadingLive = false;
   isFollowingDirector = false;
+  showQuickCuePanel = false;
+  activeLiveCue: PlaylistLiveCue | null = null;
+  private lastSeenCueId: string | null = null;
+  private liveCueTimer: any = null;
   private lastSyncedLiveIndex: number | null = null;
   private lastBroadcastScrollRatio = -1;
   private lastScrollBroadcastTime = 0;
   private scrollBroadcastTimer: any = null;
   private isApplyingRemoteScroll = false;
+
+  readonly quickCuePresets: { label: string; text: string; tone: 'info' | 'warning' | 'danger' | 'accent' }[] = [
+    { label: '🎸 Instrumentación', text: '🎸 INSTRUMENTACIÓN', tone: 'accent' },
+    { label: '🔁 Repetir Coro', text: '🔁 REPETIR CORO', tone: 'warning' },
+    { label: '🔁 Se repite todo', text: '🔁 SE REPITE TODO', tone: 'warning' },
+    { label: '🏁 Final', text: '🏁 FINAL', tone: 'danger' },
+    { label: '✋ Corte / Alto', text: '✋ CORTE / ALTO', tone: 'danger' },
+    { label: '🤫 Más suave', text: '🤫 MÁS SUAVE', tone: 'info' },
+    { label: '🔊 Más fuerte', text: '🔊 MÁS FUERTE', tone: 'accent' },
+    { label: '🐢 Más lento', text: '🐢 MÁS LENTO', tone: 'info' },
+    { label: '⚡ Más rápido', text: '⚡ MÁS RÁPIDO', tone: 'info' }
+  ];
 
   // Cache de parseo de letra para resaltado de acordes y secciones
   private cachedLyricsSource: string | null = null;
@@ -609,7 +626,11 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     return Math.max(0, Math.min(1, Number((el.scrollTop / maxScroll).toFixed(4))));
   }
 
-  private async broadcastLiveState(overrideIndex?: number, overrideScrollRatio?: number) {
+  private async broadcastLiveState(
+    overrideIndex?: number,
+    overrideScrollRatio?: number,
+    quickCue?: PlaylistLiveCue | null
+  ) {
     if (!this.isLeadingLive || !this.selectedPlaylist?.id) return;
 
     const currentIndex =
@@ -619,6 +640,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
     this.lastBroadcastScrollRatio = scrollRatio;
     this.lastScrollBroadcastTime = Date.now();
+
+    const cueToPersist =
+      quickCue !== undefined ? quickCue : (this.selectedPlaylist.liveSession?.quickCue || null);
 
     try {
       await this.playlistService.updatePlaylist(this.selectedPlaylist.id, {
@@ -631,6 +655,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
           scrollRatio,
           isAutoScrolling: this.isAutoScrolling,
           autoScrollSpeed: this.autoScrollSpeed,
+          quickCue: cueToPersist,
           leaderName: this.userProfile?.name || this.user?.email || 'Director',
           leaderUid: this.user?.uid || '',
           updatedAt: new Date()
@@ -638,6 +663,81 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       });
     } catch (err) {
       console.error('Error sincronizando estado en vivo:', err);
+    }
+  }
+
+  toggleQuickCuePanel(event?: Event) {
+    if (event) event.stopPropagation();
+    if (!this.isLeadingLive) return;
+    this.showQuickCuePanel = !this.showQuickCuePanel;
+    if (this.isLyricsFullscreen && this.showQuickCuePanel && this.hudHideTimer) {
+      clearTimeout(this.hudHideTimer);
+    }
+  }
+
+  async sendQuickCue(text: string, tone: 'info' | 'warning' | 'danger' | 'accent' = 'accent', event?: Event) {
+    if (event) event.stopPropagation();
+    if (!this.isLeadingLive || !this.selectedPlaylist?.id) return;
+
+    const cue: PlaylistLiveCue = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text: text.trim(),
+      tone,
+      sentAt: Date.now()
+    };
+
+    this.showQuickCuePanel = false;
+    this.lastSeenCueId = cue.id;
+    this.displayLiveCueBanner(cue, false);
+    await this.broadcastLiveState(undefined, undefined, cue);
+
+    if (this.isLyricsFullscreen) {
+      this.scheduleHudHide();
+    }
+  }
+
+  async sendCustomQuickCue(event?: Event) {
+    if (event) event.stopPropagation();
+    if (!this.isLeadingLive) return;
+
+    this.showQuickCuePanel = false;
+    const { value: customText, isConfirmed } = await Swal.fire({
+      title: '📢 Mensaje rápido en vivo',
+      input: 'text',
+      inputPlaceholder: 'Ej: Solo violines, Acapella, 2 vueltas más...',
+      showCancelButton: true,
+      confirmButtonText: 'Enviar señal',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#189d98',
+      inputValidator: v => (!v || !v.trim() ? 'Escribe un mensaje corto' : null)
+    });
+
+    if (isConfirmed && customText) {
+      await this.sendQuickCue(`📢 ${customText.trim().toUpperCase()}`, 'warning');
+    }
+  }
+
+  displayLiveCueBanner(cue: PlaylistLiveCue, vibrate = true) {
+    this.activeLiveCue = cue;
+    if (vibrate) {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          navigator.vibrate([100, 50, 100]);
+        }
+      } catch {}
+    }
+    if (this.liveCueTimer) clearTimeout(this.liveCueTimer);
+    this.liveCueTimer = setTimeout(() => {
+      this.activeLiveCue = null;
+    }, 5000);
+  }
+
+  dismissLiveCueBanner(event?: Event) {
+    if (event) event.stopPropagation();
+    this.activeLiveCue = null;
+    if (this.liveCueTimer) {
+      clearTimeout(this.liveCueTimer);
+      this.liveCueTimer = null;
     }
   }
 
@@ -717,6 +817,15 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     }
     if (typeof live.fontSize === 'number' && !isNaN(live.fontSize)) {
       this.lyricsFontSize = Math.max(this.minLyricsFontSize, Math.min(this.maxLyricsFontSize, live.fontSize));
+    }
+
+    // 1b. Mostrar señal / mensaje rápido en vivo del director si es nuevo y reciente (< 15s)
+    if (live.quickCue && live.quickCue.id && live.quickCue.id !== this.lastSeenCueId) {
+      this.lastSeenCueId = live.quickCue.id;
+      const ageMs = live.quickCue.sentAt ? Date.now() - Number(live.quickCue.sentAt) : 0;
+      if (ageMs < 15000) {
+        this.displayLiveCueBanner(live.quickCue, true);
+      }
     }
 
     // 2. Si el director cerró el visor de letra (currentIndex < 0)
@@ -1700,6 +1809,11 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
   onFullscreenAreaClick() {
     if (!this.isLyricsFullscreen) return;
+    if (this.showQuickCuePanel) {
+      this.showQuickCuePanel = false;
+      this.scheduleHudHide();
+      return;
+    }
     this.showFullscreenHud = !this.showFullscreenHud;
     if (this.showFullscreenHud) {
       this.scheduleHudHide();
@@ -1726,6 +1840,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   private clearTimers() {
     if (this.hudHideTimer) clearTimeout(this.hudHideTimer);
     if (this.swipeBannerTimer) clearTimeout(this.swipeBannerTimer);
+    if (this.liveCueTimer) clearTimeout(this.liveCueTimer);
     this.clearScrollBroadcastTimer();
   }
 

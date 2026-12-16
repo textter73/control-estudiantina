@@ -695,17 +695,8 @@
       [class.night-mode]="isNightMode"
       (click)="$event.stopPropagation()">
 
-      <!-- Botones flotantes mínimos en pantalla completa (controles para director + salir) -->
+      <!-- Botón flotante mínimo para salir de pantalla completa -->
       <div class="fs-floating-top-right" *ngIf="isLyricsFullscreen">
-        <button
-          *ngIf="isLeadingLive"
-          type="button"
-          class="fs-floating-hud-btn"
-          (click)="toggleFullscreenHudManually($event)"
-          aria-label="Controles de dirección en vivo"
-          title="Controles (Señales, Auto-scroll, Tamaño)">
-          ☰
-        </button>
         <button
           type="button"
           class="fs-floating-exit-btn"
@@ -821,6 +812,7 @@
       <div
         #lyricsScrollContainer
         class="modal-body lyrics-body"
+        [class.director-hud-pad]="isLyricsFullscreen && isLeadingLive"
         (scroll)="onLyricsScroll()"
         (touchstart)="onLyricsTouchStart($event)"
         (touchend)="onLyricsTouchEnd($event)"
@@ -928,10 +920,10 @@
         </div>
       </div>
 
-      <!-- HUD flotante discreto en pantalla completa (solo aparece 4s al tocar la pantalla) -->
+      <!-- HUD de controles en pantalla completa: siempre visible para el Director, por toque (4s) para integrantes -->
       <div
         class="fs-tap-hud"
-        *ngIf="isLyricsFullscreen && showFullscreenHud"
+        *ngIf="isLyricsFullscreen && (isLeadingLive || showFullscreenHud)"
         (click)="$event.stopPropagation()">
         <button
           type="button"

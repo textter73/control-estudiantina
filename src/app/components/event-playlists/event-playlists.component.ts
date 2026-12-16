@@ -1766,7 +1766,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       this.exitLyricsFullscreen();
     } else {
       this.isLyricsFullscreen = true;
-      this.showFullscreenHud = false;
+      this.showFullscreenHud = this.isLeadingLive;
       this.wakeLockService.enable();
       try {
         const docEl: any = document.documentElement;
@@ -1930,9 +1930,14 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (!this.isLyricsFullscreen) return;
     if (this.showQuickCuePanel) {
       this.showQuickCuePanel = false;
-      this.scheduleHudHide();
+      if (!this.isLeadingLive) {
+        this.scheduleHudHide();
+      }
       return;
     }
+    // Para el director en vivo los controles permanecen siempre visibles
+    if (this.isLeadingLive) return;
+
     this.showFullscreenHud = !this.showFullscreenHud;
     if (this.showFullscreenHud) {
       this.scheduleHudHide();
@@ -1942,6 +1947,10 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   }
 
   private scheduleHudHide() {
+    if (this.isLeadingLive) {
+      this.showFullscreenHud = true;
+      return;
+    }
     if (this.hudHideTimer) clearTimeout(this.hudHideTimer);
     this.hudHideTimer = setTimeout(() => {
       this.showFullscreenHud = false;

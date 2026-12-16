@@ -87,14 +87,16 @@
       </div>
     </form>
 
-    <!-- Acceso directo a Playlists Offline cuando no hay internet -->
-    <div class="offline-access-box" *ngIf="isOffline && offlinePlaylistsCount > 0">
-      <div class="offline-access-title">📡 Sin conexión a internet</div>
+    <!-- Acceso directo a Playlists Descargadas (disponible con o sin internet) -->
+    <div class="offline-access-box" *ngIf="offlinePlaylistsCount > 0">
+      <div class="offline-access-title">
+        {{ isOffline ? '📡 Sin conexión a internet' : '📥 Playlists descargadas en este dispositivo' }}
+      </div>
       <p class="offline-access-desc">
-        Tienes {{ offlinePlaylistsCount }} {{ offlinePlaylistsCount === 1 ? 'playlist guardada' : 'playlists guardadas' }} en este dispositivo.
+        Tienes {{ offlinePlaylistsCount }} {{ offlinePlaylistsCount === 1 ? 'playlist descargada' : 'playlists descargadas' }} listas para abrir sin iniciar sesión.
       </p>
       <button type="button" class="offline-playlists-btn" (click)="openOfflinePlaylists()">
-        📥 Abrir mis Playlists Offline ({{ offlinePlaylistsCount }})
+        📥 Ver mis Playlists Descargadas ({{ offlinePlaylistsCount }})
       </button>
     </div>
 

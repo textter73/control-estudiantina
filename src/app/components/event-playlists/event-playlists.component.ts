@@ -39,6 +39,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   userProfile: any = null;
   isAdmin = false;
   isOffline = typeof navigator !== 'undefined' ? !navigator.onLine : false;
+  isOfflineOnlyView = false;
 
   // Datos principales
   playlists: EventPlaylist[] = [];
@@ -171,6 +172,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.pendingEventIdParam = this.route.snapshot.queryParams['eventId'] || null;
+    this.isOfflineOnlyView = this.route.snapshot.queryParams['offlineOnly'] === 'true';
     this.isNightMode = localStorage.getItem(this.NIGHT_MODE_KEY) === 'true';
     const savedSize = Number(localStorage.getItem(this.FONT_SIZE_KEY));
     if (!isNaN(savedSize) && savedSize >= this.minLyricsFontSize && savedSize <= this.maxLyricsFontSize) {
@@ -181,18 +183,26 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     window.addEventListener('online', this.onOnlineBound);
     window.addEventListener('offline', this.onOfflineBound);
 
-    if (this.isOffline) {
-      this.hydrateFromOfflineCache();
+    if (this.isOffline || this.isOfflineOnlyView) {
+      this.hydrateFromOfflineCache(true);
+      if (this.isOfflineOnlyView) {
+        this.filterMode = 'offline';
+      }
     }
 
     this.afAuth.authState.subscribe(async (user) => {
       if (!user) {
-        if (!this.isOffline) {
-          this.router.navigate(['/']);
+        if (this.isOffline || this.isOfflineOnlyView) {
+          this.hydrateFromOfflineCache(true);
+          return;
         }
+        this.router.navigate(['/']);
         return;
       }
       this.user = user;
+      if (this.isOfflineOnlyView) {
+        return;
+      }
       try {
         const userDoc = await this.firestore.collection('users').doc(user.uid).get().toPromise();
         this.userProfile = userDoc?.data();
@@ -400,7 +410,18 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     } else if (this.filterMode === 'general') {
       list = list.filter(p => !p.eventId);
     } else if (this.filterMode === 'offline') {
-      list = list.filter(p => !!p.id && this.isPlaylistSavedOffline(p.id));
+      // Incluir todas las playlists descargadas localmente (incluso si ya no están online)
+      const offlineList = this.getCachedOfflinePlaylists();
+      const byId = new Map<string, EventPlaylist>();
+      offlineList.forEach(pl => {
+        if (pl.id) byId.set(pl.id, pl);
+      });
+      list.forEach(pl => {
+        if (pl.id && this.isPlaylistSavedOffline(pl.id)) {
+          byId.set(pl.id, pl);
+        }
+      });
+      list = Array.from(byId.values());
     }
 
     const term = this.searchTerm.trim().toLowerCase();
@@ -426,7 +447,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   }
 
   get offlineCount(): number {
-    return this.playlists.filter(p => !!p.id && this.isPlaylistSavedOffline(p.id)).length;
+    return Object.keys(this.offlineCache || {}).length;
   }
 
   selectPlaylist(playlist: EventPlaylist) {
@@ -489,16 +510,20 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     this.offlineSongsMap = merged;
   }
 
-  private hydrateFromOfflineCache() {
-    this.loadOfflineCacheFromStorage();
-    const cachedList = Object.values(this.offlineCache)
+  private getCachedOfflinePlaylists(): EventPlaylist[] {
+    return Object.values(this.offlineCache)
       .map(b => ({
         ...b.playlist,
         songs: this.normalizePlaylistSongs(b.playlist.songs || [])
       }))
       .sort((a, b) => (b.eventDate || '').localeCompare(a.eventDate || ''));
+  }
 
-    if (cachedList.length > 0 && this.playlists.length === 0) {
+  private hydrateFromOfflineCache(forceReplace = false) {
+    this.loadOfflineCacheFromStorage();
+    const cachedList = this.getCachedOfflinePlaylists();
+
+    if (cachedList.length > 0 && (forceReplace || this.playlists.length === 0)) {
       this.playlists = cachedList;
     }
     this.loadingPlaylists = false;
@@ -564,6 +589,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     try {
       localStorage.setItem(this.OFFLINE_CACHE_KEY, JSON.stringify(this.offlineCache));
       this.rebuildOfflineSongsMap();
+      if (this.isOfflineOnlyView) {
+        this.playlists = this.getCachedOfflinePlaylists();
+      }
       this.showToast('Eliminada del almacenamiento offline', 'info');
     } catch {}
   }

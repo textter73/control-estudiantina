@@ -26,11 +26,12 @@ export class AuthGuard implements CanActivate {
     }
   }
 
-  canActivate(_route: ActivatedRouteSnapshot, state: RouterStateSnapshot): Observable<boolean> {
+  canActivate(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): Observable<boolean> {
     const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     const isPlaylistsRoute = state?.url?.startsWith('/playlists');
+    const wantsOfflineOnly = route?.queryParams?.['offlineOnly'] === 'true';
 
-    if (isOffline && isPlaylistsRoute && this.hasSavedOfflinePlaylists()) {
+    if (isPlaylistsRoute && this.hasSavedOfflinePlaylists() && (isOffline || wantsOfflineOnly)) {
       return of(true);
     }
 

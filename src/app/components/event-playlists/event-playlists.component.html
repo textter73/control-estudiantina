@@ -3,7 +3,7 @@
     <div class="header-inner">
       <div class="header-left">
         <button type="button" class="back-btn" *ngIf="!selectedPlaylist" (click)="goBack()">
-          {{ user ? '← Dashboard' : '← Login' }}
+          {{ user && !isOfflineOnlyView ? '← Dashboard' : '← Login' }}
         </button>
         <button type="button" class="back-btn" *ngIf="selectedPlaylist" (click)="backToPlaylistsList()">
           ← Todas las Playlists
@@ -43,9 +43,10 @@
   </header>
 
   <main class="playlists-main">
-    <!-- Aviso si no hay conexión -->
-    <div class="offline-status-banner" *ngIf="isOffline">
-      <span>📡 <b>Modo sin conexión:</b> mostrando playlists y letras guardadas offline en este dispositivo.</span>
+    <!-- Aviso si no hay conexión o se abrió desde Playlists Descargadas -->
+    <div class="offline-status-banner" *ngIf="isOffline || isOfflineOnlyView">
+      <span *ngIf="isOffline">📡 <b>Modo sin conexión:</b> mostrando playlists y letras descargadas en este dispositivo.</span>
+      <span *ngIf="!isOffline && isOfflineOnlyView">📥 <b>Playlists descargadas:</b> viendo tus playlists guardadas en este dispositivo (solo lectura).</span>
     </div>
 
     <!-- =============================================================== -->
@@ -96,7 +97,7 @@
             class="filter-pill"
             [class.active]="filterMode === 'offline'"
             (click)="filterMode = 'offline'">
-            📥 Offline ({{ offlineCount }})
+            📥 Descargadas ({{ offlineCount }})
           </button>
         </div>
       </div>

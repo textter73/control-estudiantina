@@ -66,7 +66,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   openOfflinePlaylists() {
-    this.router.navigate(['/playlists'], { queryParams: { returnUrl: '/' } });
+    this.router.navigate(['/playlists'], { queryParams: { offlineOnly: 'true', returnUrl: '/' } });
   }
 
   async onSubmit() {

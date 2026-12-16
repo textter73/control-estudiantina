@@ -166,3 +166,58 @@
   color: #0f6b68;
   text-decoration: underline;
 }
+
+.offline-access-box {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border-radius: 12px;
+  background: #f0fdfa;
+  border: 1.5px solid #99f6e4;
+  text-align: center;
+}
+
+.offline-access-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #0f6b68;
+  margin-bottom: 0.25rem;
+}
+
+.offline-access-desc {
+  margin: 0 0 0.75rem 0;
+  font-size: 0.84rem;
+  color: #334155;
+  line-height: 1.4;
+}
+
+.offline-playlists-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.7rem 1rem;
+  border: none;
+  border-radius: 10px;
+  background: #189d98;
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 3px 10px rgba(24, 157, 152, 0.25);
+}
+
+.offline-playlists-btn:hover {
+  background: #0f6b68;
+  transform: translateY(-1px);
+}
+
+.offline-empty-hint {
+  margin-top: 1.1rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  text-align: center;
+}

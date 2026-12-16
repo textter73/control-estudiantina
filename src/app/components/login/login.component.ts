@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { AuthService } from '../../services/auth.service';
 import { Router } from '@angular/router';
 import Swal from 'sweetalert2';
@@ -8,7 +8,9 @@ import Swal from 'sweetalert2';
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.css']
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit, OnDestroy {
+  private readonly OFFLINE_PLAYLISTS_KEY = 'estudiantina_offline_playlists_v1';
+
   email: string = '';
   pin1: string = '';
   pin2: string = '';
@@ -18,6 +20,17 @@ export class LoginComponent {
   pin6: string = '';
   loading: boolean = false;
 
+  isOffline = typeof navigator !== 'undefined' ? !navigator.onLine : false;
+  offlinePlaylistsCount = 0;
+
+  private readonly onOnlineBound = () => {
+    this.isOffline = false;
+  };
+  private readonly onOfflineBound = () => {
+    this.isOffline = true;
+    this.refreshOfflinePlaylistsCount();
+  };
+
   get password(): string {
     return this.pin1 + this.pin2 + this.pin3 + this.pin4 + this.pin5 + this.pin6;
   }
@@ -26,6 +39,35 @@ export class LoginComponent {
     private authService: AuthService,
     private router: Router
   ) {}
+
+  ngOnInit() {
+    this.refreshOfflinePlaylistsCount();
+    window.addEventListener('online', this.onOnlineBound);
+    window.addEventListener('offline', this.onOfflineBound);
+  }
+
+  ngOnDestroy() {
+    window.removeEventListener('online', this.onOnlineBound);
+    window.removeEventListener('offline', this.onOfflineBound);
+  }
+
+  private refreshOfflinePlaylistsCount() {
+    try {
+      const raw = localStorage.getItem(this.OFFLINE_PLAYLISTS_KEY);
+      if (!raw) {
+        this.offlinePlaylistsCount = 0;
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      this.offlinePlaylistsCount = parsed && typeof parsed === 'object' ? Object.keys(parsed).length : 0;
+    } catch {
+      this.offlinePlaylistsCount = 0;
+    }
+  }
+
+  openOfflinePlaylists() {
+    this.router.navigate(['/playlists'], { queryParams: { returnUrl: '/' } });
+  }
 
   async onSubmit() {
     if (!this.email || this.password.length !== 6) {

@@ -3,7 +3,7 @@
     <div class="header-inner">
       <div class="header-left">
         <button type="button" class="back-btn" *ngIf="!selectedPlaylist" (click)="goBack()">
-          ← Dashboard
+          {{ user ? '← Dashboard' : '← Login' }}
         </button>
         <button type="button" class="back-btn" *ngIf="selectedPlaylist" (click)="backToPlaylistsList()">
           ← Todas las Playlists

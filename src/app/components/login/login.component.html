@@ -86,5 +86,20 @@
         <a routerLink="/register" class="register-link">¿No tienes cuenta? Regístrate</a>
       </div>
     </form>
+
+    <!-- Acceso directo a Playlists Offline cuando no hay internet -->
+    <div class="offline-access-box" *ngIf="isOffline && offlinePlaylistsCount > 0">
+      <div class="offline-access-title">📡 Sin conexión a internet</div>
+      <p class="offline-access-desc">
+        Tienes {{ offlinePlaylistsCount }} {{ offlinePlaylistsCount === 1 ? 'playlist guardada' : 'playlists guardadas' }} en este dispositivo.
+      </p>
+      <button type="button" class="offline-playlists-btn" (click)="openOfflinePlaylists()">
+        📥 Abrir mis Playlists Offline ({{ offlinePlaylistsCount }})
+      </button>
+    </div>
+
+    <div class="offline-empty-hint" *ngIf="isOffline && offlinePlaylistsCount === 0">
+      📡 Sin conexión a internet. Para usar tus letras sin señal, guárdalas antes en <b>Playlists → 📥 Guardar offline</b>.
+    </div>
   </div>
 </div>

@@ -215,6 +215,8 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     const returnUrl = this.route.snapshot.queryParams['returnUrl'];
     if (returnUrl) {
       this.router.navigate([returnUrl]);
+    } else if (!this.user) {
+      this.router.navigate(['/']);
     } else {
       this.router.navigate(['/dashboard']);
     }

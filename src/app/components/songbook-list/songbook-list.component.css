@@ -146,7 +146,7 @@
   margin: 1rem;
   background: white;
   border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .search-results-title {
@@ -256,11 +256,11 @@
     flex-direction: column;
     align-items: stretch;
   }
-  
+
   .search-box {
     min-width: auto;
   }
-  
+
   .category-filter {
     min-width: auto;
   }
@@ -295,8 +295,13 @@
 }
 
 @keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 .empty-state {
@@ -945,7 +950,8 @@
   position: relative;
   width: 100%;
   height: 0;
-  padding-bottom: 56.25%; /* 16:9 aspect ratio */
+  padding-bottom: 56.25%;
+  /* 16:9 aspect ratio */
   background: #000;
   border-radius: 8px;
   overflow: hidden;
@@ -1037,7 +1043,7 @@
     top: 10px;
     right: 10px;
   }
-  
+
   .video-toggle-btn {
     width: 25px;
     height: 25px;
@@ -1059,34 +1065,35 @@
   .song-modal {
     padding: 0.5rem;
   }
-  
+
   .modal-content {
     max-height: 95vh;
   }
-  
+
   .modal-header {
     padding: 1rem;
   }
-  
+
   .modal-header h2 {
     font-size: 1.4rem;
   }
-  
+
   .modal-body {
     padding: 1rem;
   }
-  
+
   .song-info-section {
     grid-template-columns: 1fr;
   }
-  
+
   .lyrics-content {
     font-size: 1.3rem;
     padding: 1.5rem;
   }
-  
+
   .video-container {
-    padding-bottom: 56.25%; /* Mantener aspect ratio en móvil */
+    padding-bottom: 56.25%;
+    /* Mantener aspect ratio en móvil */
   }
 }
 
@@ -1095,13 +1102,13 @@
   .song-card {
     padding: 1rem;
   }
-  
+
   .song-header {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.8rem;
   }
-  
+
   .song-badges {
     align-self: stretch;
     justify-content: flex-start;
@@ -1116,7 +1123,7 @@
 
 .transport-header {
   background: white;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -1281,12 +1288,12 @@
     align-items: flex-end;
     gap: 0.5rem;
   }
-  
+
   .edit-actions {
     flex-direction: column;
     align-items: stretch;
   }
-  
+
   .save-btn,
   .cancel-btn {
     width: 100%;
@@ -1427,13 +1434,14 @@
 
 /* Media query para impresión - ocultar contenido protegido */
 @media print {
+
   .screenshot-protection,
   .protected-content,
   .protected-text {
     visibility: hidden !important;
     display: none !important;
   }
-  
+
   .song-modal::after {
     content: "Contenido protegido - No disponible para impresión";
     position: absolute;
@@ -1455,7 +1463,7 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
   }
-  
+
   .protected-content {
     /* Protección contra long press en móviles */
     -webkit-touch-callout: none;
@@ -1464,16 +1472,16 @@
     -moz-user-select: none;
     -ms-user-select: none;
     user-select: none;
-    
+
     /* Deshabilitar zoom */
     touch-action: manipulation;
   }
-  
+
   .protected-text {
     /* Overlay invisible para prevenir selección */
     position: relative;
   }
-  
+
   .protected-text::after {
     content: '';
     position: absolute;
@@ -1488,26 +1496,26 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  
+
   /* Prevenir screenshot en iOS Safari */
   .song-modal.screenshot-protection {
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
-    
+
     /* Fuerza hardware acceleration */
     -webkit-transform: translateZ(0);
     transform: translateZ(0);
     will-change: transform;
   }
-  
+
   /* Protección contra gestos de iOS */
   .protected-content,
   .protected-text {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
-    
+
     /* Deshabilitar zoom con gestos */
     touch-action: pan-x pan-y;
   }
@@ -1524,7 +1532,7 @@
 .song-detail .song-instrumentation {
   background: #ffffff;
   border: 2px solid #ecf0f1;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 /* Estilos mejorados para títulos de secciones */
@@ -1811,15 +1819,31 @@
 }
 
 @keyframes highlight {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.05); }
-  100% { transform: scale(1.02); }
+  0% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.05);
+  }
+
+  100% {
+    transform: scale(1.02);
+  }
 }
 
 @keyframes pulse {
-  0% { box-shadow: 0 4px 12px rgba(24, 157, 152, 0.3); }
-  50% { box-shadow: 0 6px 20px rgba(24, 157, 152, 0.6); }
-  100% { box-shadow: 0 4px 12px rgba(24, 157, 152, 0.3); }
+  0% {
+    box-shadow: 0 4px 12px rgba(24, 157, 152, 0.3);
+  }
+
+  50% {
+    box-shadow: 0 6px 20px rgba(24, 157, 152, 0.6);
+  }
+
+  100% {
+    box-shadow: 0 4px 12px rgba(24, 157, 152, 0.3);
+  }
 }
 
 /* Responsive para controles de karaoke en móviles */
@@ -1832,17 +1856,17 @@
     min-width: auto;
     max-width: calc(100vw - 20px);
   }
-  
+
   .karaoke-navigation,
   .speed-controls {
     flex-wrap: wrap;
     gap: 5px;
   }
-  
+
   .lyric-line-container {
     padding: 6px 8px;
   }
-  
+
   .line-number {
     min-width: 25px;
     padding: 2px 6px;
@@ -1925,6 +1949,7 @@
     transform: translateX(100px);
     opacity: 0;
   }
+
   to {
     transform: translateX(0);
     opacity: 1;
@@ -1939,21 +1964,21 @@
     transform: translateY(-50%);
     gap: 4px;
   }
-  
+
   .zoom-btn {
     width: 32px;
     height: 32px;
     font-size: 11px;
   }
-  
+
   .zoom-in {
     font-size: 12px;
   }
-  
+
   .zoom-out {
     font-size: 9px;
   }
-  
+
   .zoom-reset {
     font-size: 10px;
   }
@@ -2039,7 +2064,7 @@
   background: white;
   padding: 0.75rem 1.25rem;
   border-radius: 10px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
   border: 1px solid #edf2f7;
 }
 
@@ -2102,7 +2127,7 @@
 .index-list {
   background: white;
   border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   border: 1px solid #e2e8f0;
   overflow: hidden;
 }
@@ -2283,7 +2308,7 @@
   .songbook-tabs-container {
     padding: 0.75rem 1rem 0.25rem 1rem;
   }
-  
+
   .general-index-section {
     padding: 0.5rem 1rem;
   }
@@ -2323,7 +2348,7 @@
   padding: 1rem 1.25rem;
   margin-bottom: 1rem;
   border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 }
 
 .category-selector-header {
@@ -2615,7 +2640,8 @@
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
-.modal-tab-badge {  border-radius: 12px;
+.modal-tab-badge {
+  border-radius: 12px;
   font-weight: 700;
 }
 
@@ -2628,6 +2654,7 @@
    REDISEÑO MOBILE-FIRST PARA CANCIONERO (SONGBOOK)
    =================================================== */
 @media (max-width: 768px) {
+
   /* Cabecera compacta tipo app */
   .transport-header {
     padding: 0.75rem 0;
@@ -2904,7 +2931,8 @@
     padding: 0.65rem 0.75rem;
   }
 
-  .lyrics-content, .instrumentation-content {
+  .lyrics-content,
+  .instrumentation-content {
     font-size: 0.95rem;
     line-height: 1.6;
     padding: 0.85rem;
@@ -3697,6 +3725,153 @@
   font-weight: 700;
 }
 
+/* ===================================================
+   PANTALLA COMPLETA DE LETRA (CANCIONERO)
+   =================================================== */
+.song-fullscreen-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
 
+.song-fullscreen-btn:hover {
+  background: rgba(255, 255, 255, 0.32);
+}
 
+.lyrics-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
 
+.lyrics-card-fs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #e6f7f6;
+  color: #0f6b68;
+  border: 1px solid #99f6e4;
+  padding: 0.4rem 0.8rem;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.lyrics-card-fs-btn:hover {
+  background: #189d98;
+  border-color: #189d98;
+  color: #ffffff;
+}
+
+.song-lyrics-fullscreen-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: #ffffff;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.song-lyrics-fullscreen-overlay *,
+.song-lyrics-fullscreen-overlay *::before,
+.song-lyrics-fullscreen-overlay *::after {
+  box-sizing: border-box;
+}
+
+.song-fs-floating-exit {
+  position: fixed;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
+  z-index: 2100;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(15, 23, 42, 0.35);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  opacity: 0.55;
+  transition: opacity 0.2s ease, background 0.2s ease;
+}
+
+.song-fs-floating-exit:hover,
+.song-fs-floating-exit:active {
+  opacity: 1;
+  background: rgba(15, 107, 104, 0.92);
+}
+
+.song-fs-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom)) 1.25rem;
+  background: #ffffff;
+}
+
+.song-fs-block {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.song-fs-pre {
+  margin: 0;
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+  line-height: 1.52;
+  color: #090d16;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lyrics-content.full-width-lyrics {
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 500;
+  letter-spacing: 0.012em;
+  color: #0f172a;
+  line-height: 1.6;
+}
+
+@media (max-width: 768px) {
+  .song-fullscreen-btn .fs-label {
+    display: none;
+  }
+
+  .song-fullscreen-btn {
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0.4rem 0.55rem;
+  }
+
+  .song-fs-body {
+    padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom)) 1rem;
+  }
+}

@@ -17,6 +17,9 @@
           <span class="type-badge" [class]="event.type">{{ getTypeText(event.type) }}</span>
           <span class="attire-badge" [class]="event.attire">{{ getAttireText(event.attire) }}</span>
           <span class="status-badge" [class]="'status-' + event.status">{{ getStatusText(event.status) }}</span>
+          <button type="button" class="open-playlist-link-btn" (click)="openEventPlaylist()">
+            🎶 Playlist
+          </button>
         </div>
       </div>
 
@@ -78,7 +81,8 @@
           <span class="detail-icon">👥</span>
           <div class="detail-content">
             <span class="detail-label">Acompañantes</span>
-            <span class="detail-value" style="color: #026aa7; font-weight: 600;">Permitidos (máx. {{ event.maxCompanions || 2 }})</span>
+            <span class="detail-value" style="color: #026aa7; font-weight: 600;">Permitidos (máx. {{ event.maxCompanions
+              || 2 }})</span>
           </div>
         </div>
 
@@ -118,25 +122,20 @@
 
       <div class="response-section" *ngIf="!userConfirmation && !disableConfirm">
         <p class="instruction-text">Selecciona tu confirmación de asistencia:</p>
-        
+
         <div class="response-buttons">
-          <button 
-            class="response-btn yes-btn" 
-            [class.active]="selectedResponse === 'asistire'"
-            (click)="selectResponse('asistire')"
-            [disabled]="isSubmitting">
+          <button class="response-btn yes-btn" [class.active]="selectedResponse === 'asistire'"
+            (click)="selectResponse('asistire')" [disabled]="isSubmitting">
             ✅ Asistiré
           </button>
-          <button 
-            class="response-btn no-btn" 
-            [class.active]="selectedResponse === 'no-asistire'"
-            (click)="selectResponse('no-asistire')"
-            [disabled]="isSubmitting">
+          <button class="response-btn no-btn" [class.active]="selectedResponse === 'no-asistire'"
+            (click)="selectResponse('no-asistire')" [disabled]="isSubmitting">
             ❌ No asistiré
           </button>
         </div>
 
-        <div class="companions-section" *ngIf="selectedResponse && selectedResponse !== 'no-asistire' && canHaveCompanions()">
+        <div class="companions-section"
+          *ngIf="selectedResponse && selectedResponse !== 'no-asistire' && canHaveCompanions()">
           <h4>👥 ¿Cuántas personas te acompañarán?</h4>
           <p class="companions-hint" *ngIf="event.maxCompanions">
             Máximo permitido: <strong>{{ event.maxCompanions }}</strong> acompañante(s)
@@ -152,20 +151,20 @@
           </div>
         </div>
 
-        <button 
-          class="confirm-btn" 
+        <button class="confirm-btn"
           *ngIf="selectedResponse && selectedResponse !== 'no-asistire' && canHaveCompanions()"
-          (click)="submitConfirmation()"
-          [disabled]="isSubmitting">
+          (click)="submitConfirmation()" [disabled]="isSubmitting">
           <span *ngIf="!isSubmitting">Confirmar Asistencia</span>
           <span *ngIf="isSubmitting">⏳ Confirmando...</span>
         </button>
       </div>
 
       <div class="response-section" *ngIf="!userConfirmation && disableConfirm">
-        <div style="background: #fee2e2; padding: 1.5rem; border-radius: 12px; border: 1px solid #fecaca; text-align: center; margin-bottom: 1.5rem;">
+        <div
+          style="background: #fee2e2; padding: 1.5rem; border-radius: 12px; border: 1px solid #fecaca; text-align: center; margin-bottom: 1.5rem;">
           <h4 style="color: #991b1b; margin-bottom: 0.5rem;">Asistencia Cerrada</h4>
-          <p style="color: #7f1d1d; margin: 0;">Ya no es posible confirmar asistencia porque los boletos o lugares de transporte ya han sido distribuidos para este evento.</p>
+          <p style="color: #7f1d1d; margin: 0;">Ya no es posible confirmar asistencia porque los boletos o lugares de
+            transporte ya han sido distribuidos para este evento.</p>
         </div>
       </div>
 
@@ -208,29 +207,23 @@
     <!-- Lista de respuestas (solo para administradores/agenda) -->
     <div class="responses-list">
       <h3>Respuestas de Integrantes</h3>
-      
+
       <!-- Botones de administración -->
-      <div class="admin-actions" *ngIf="userProfile?.profiles?.includes('administrador') || userProfile?.profiles?.includes('agenda')">
-        <button class="admin-btn attendance-btn" 
-          (click)="goToAttendance()"
-          *ngIf="canTakeAttendance()">
+      <div class="admin-actions"
+        *ngIf="userProfile?.profiles?.includes('administrador') || userProfile?.profiles?.includes('agenda')">
+        <button class="admin-btn attendance-btn" (click)="goToAttendance()" *ngIf="canTakeAttendance()">
           📝 Tomar Asistencia
         </button>
 
-        <button class="admin-btn copy-btn" 
-          (click)="copyConfirmationsToClipboard()">
+        <button class="admin-btn copy-btn" (click)="copyConfirmationsToClipboard()">
           📋 Copiar respuestas para WhatsApp
         </button>
-        
-        <button class="admin-btn confirm-all-btn" 
-          (click)="confirmAllPendingUsers()"
-          *ngIf="event.status === 'abierto'">
+
+        <button class="admin-btn confirm-all-btn" (click)="confirmAllPendingUsers()" *ngIf="event.status === 'abierto'">
           ✅ Confirmar usuarios pendientes
         </button>
-        
-        <button class="admin-btn add-user-btn" 
-          (click)="addUserConfirmation()"
-          *ngIf="event.status === 'abierto'">
+
+        <button class="admin-btn add-user-btn" (click)="addUserConfirmation()" *ngIf="event.status === 'abierto'">
           ➕ Agregar confirmación individual
         </button>
       </div>
@@ -243,7 +236,8 @@
               <span class="response-badge" [class]="getResponseClass(c.response)">
                 {{ getResponseText(c.response) }}
               </span>
-              <div class="admin-controls" *ngIf="userProfile?.profiles?.includes('administrador') || userProfile?.profiles?.includes('agenda')">
+              <div class="admin-controls"
+                *ngIf="userProfile?.profiles?.includes('administrador') || userProfile?.profiles?.includes('agenda')">
                 <button class="admin-btn edit-btn" (click)="startEditConfirmation(c)">✏️ Editar</button>
                 <button class="admin-btn delete-btn" (click)="deleteConfirmation(c)">🗑 Eliminar</button>
               </div>
@@ -254,18 +248,23 @@
           </div>
 
           <!-- Inline edit form for admins -->
-          <div *ngIf="editingConfirmationId === c.userId" class="edit-form" style="background:#f8f9fa; border-radius:10px; padding:1rem; margin-top:0.5rem;">
+          <div *ngIf="editingConfirmationId === c.userId" class="edit-form"
+            style="background:#f8f9fa; border-radius:10px; padding:1rem; margin-top:0.5rem;">
             <h5 style="margin-bottom:1rem; color:#189d98; font-size:1rem;">Editar confirmación - {{ c.userName }}</h5>
             <div class="edit-row" style="display:flex; align-items:center; gap:1rem; margin-bottom:1rem;">
               <label style="min-width:90px; color:#555;">Respuesta:</label>
-              <select [(ngModel)]="editSelectedResponse" class="edit-select" style="padding:0.4rem 0.8rem; border-radius:8px; border:1px solid #e0e0e0;">
+              <select [(ngModel)]="editSelectedResponse" class="edit-select"
+                style="padding:0.4rem 0.8rem; border-radius:8px; border:1px solid #e0e0e0;">
                 <option value="asistire">Asistiré</option>
                 <option value="no-asistire">No asistiré</option>
               </select>
             </div>
-            <div class="edit-row" *ngIf="canHaveCompanions()" style="display:flex; align-items:center; gap:1rem; margin-bottom:1rem;">
+            <div class="edit-row" *ngIf="canHaveCompanions()"
+              style="display:flex; align-items:center; gap:1rem; margin-bottom:1rem;">
               <label style="min-width:90px; color:#555;">Acompañantes:</label>
-              <input type="number" min="0" [max]="event.maxCompanions ?? 99" [(ngModel)]="editCompanions" class="edit-input" style="padding:0.4rem 0.8rem; border-radius:8px; border:1px solid #e0e0e0; max-width:100px;" />
+              <input type="number" min="0" [max]="event.maxCompanions ?? 99" [(ngModel)]="editCompanions"
+                class="edit-input"
+                style="padding:0.4rem 0.8rem; border-radius:8px; border:1px solid #e0e0e0; max-width:100px;" />
             </div>
             <div class="admin-controls" style="display:flex; gap:0.5rem; justify-content:flex-end;">
               <button class="admin-btn save-btn" (click)="saveEditConfirmation(c)">💾 Guardar</button>
@@ -273,9 +272,10 @@
             </div>
           </div>
         </div>
-        
+
         <!-- Usuarios pendientes de confirmar -->
-        <div class="pending-users" *ngIf="(userProfile?.profiles?.includes('administrador') || userProfile?.profiles?.includes('agenda')) && getPendingUsers().length > 0">
+        <div class="pending-users"
+          *ngIf="(userProfile?.profiles?.includes('administrador') || userProfile?.profiles?.includes('agenda')) && getPendingUsers().length > 0">
           <h5>Usuarios sin confirmar ({{ getPendingUsers().length }})</h5>
           <div class="pending-users-list">
             <span class="pending-user" *ngFor="let user of getPendingUsers()">
@@ -283,7 +283,7 @@
             </span>
           </div>
         </div>
-        
+
         <div class="transport-summary" *ngIf="canHaveCompanions()">
           <h5>Resumen de Acompañantes</h5>
           <p><strong>Total de personas (con acompañantes):</strong> {{ getTotalPeople() }}</p>

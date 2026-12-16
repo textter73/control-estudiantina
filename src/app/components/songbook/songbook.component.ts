@@ -33,7 +33,7 @@ export class SongbookComponent {
     'comunión',
     'canto de salida',
     'navidad',
-    'cantos a maria'
+    'Cantos a Maria'
   ];
 
   constructor(private router: Router, private songbookService: SongbookService) {}

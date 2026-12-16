@@ -54,10 +54,12 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   dragCategoryName: string | null = null;
   isReorderingSongs = false;
 
-  // Variables para zoom de texto
-  fontSize = 16; // Tamaño base en píxeles
-  minFontSize = 12;
-  maxFontSize = 24;
+  // Variables para zoom de texto y pantalla completa
+  fontSize = 18; // Tamaño base en píxeles
+  minFontSize = 14;
+  maxFontSize = 36;
+  isLyricsFullscreen = false;
+  private wakeLockSentinel: any = null;
 
   // Variables para protección móvil
   private touchStartTime = 0;
@@ -127,7 +129,89 @@ export class SongbookListComponent implements OnInit, OnDestroy {
     this.enableMobileScreenshotProtection();
   }
 
+  // Pantalla completa para leer la letra sin distracciones (Modo Atril)
+  toggleLyricsFullscreen() {
+    if (this.isLyricsFullscreen) {
+      this.exitLyricsFullscreen();
+    } else {
+      this.isLyricsFullscreen = true;
+      document.body.style.overflow = 'hidden';
+      this.requestWakeLock();
+      try {
+        const docEl: any = document.documentElement;
+        if (docEl.requestFullscreen) {
+          docEl.requestFullscreen().catch(() => {});
+        } else if (docEl.webkitRequestFullscreen) {
+          docEl.webkitRequestFullscreen();
+        }
+      } catch {
+        // Fallback CSS fullscreen (ej. iOS Safari)
+      }
+    }
+  }
+
+  exitLyricsFullscreen() {
+    if (!this.isLyricsFullscreen) return;
+    this.isLyricsFullscreen = false;
+    this.releaseWakeLock();
+    document.body.style.overflow = 'auto';
+    try {
+      const doc: any = document;
+      if (doc.fullscreenElement && doc.exitFullscreen) {
+        doc.exitFullscreen().catch(() => {});
+      } else if (doc.webkitFullscreenElement && doc.webkitExitFullscreen) {
+        doc.webkitExitFullscreen();
+      }
+    } catch {
+      // Ignorar si no estaba en fullscreen nativo
+    }
+  }
+
+  private async requestWakeLock() {
+    try {
+      const nav: any = navigator;
+      if (nav?.wakeLock?.request) {
+        this.wakeLockSentinel = await nav.wakeLock.request('screen');
+      }
+    } catch {
+      // No soportado o rechazado
+    }
+  }
+
+  private releaseWakeLock() {
+    try {
+      if (this.wakeLockSentinel) {
+        this.wakeLockSentinel.release().catch(() => {});
+        this.wakeLockSentinel = null;
+      }
+    } catch {
+      this.wakeLockSentinel = null;
+    }
+  }
+
+  getFullscreenFontSize(): number {
+    return Math.max(this.fontSize, 22);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeFullscreen() {
+    if (this.isLyricsFullscreen) {
+      this.exitLyricsFullscreen();
+    }
+  }
+
+  @HostListener('document:fullscreenchange')
+  @HostListener('document:webkitfullscreenchange')
+  onDocumentFullscreenChange() {
+    const doc: any = document;
+    if (!doc.fullscreenElement && !doc.webkitFullscreenElement && this.isLyricsFullscreen) {
+      this.isLyricsFullscreen = false;
+      document.body.style.overflow = 'auto';
+    }
+  }
+
   ngOnDestroy() {
+    this.exitLyricsFullscreen();
     // Limpiar event listeners
     this.removeMobileProtections();
     // Limpiar scroll listener
@@ -809,6 +893,7 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   }
 
   closeSongDetail() {
+    this.exitLyricsFullscreen();
     this.selectedSong = null;
     this.modalActiveTab = 'lyrics';
     this.isModalOpen = false;
@@ -836,6 +921,7 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   }
 
   startEditing() {
+    this.exitLyricsFullscreen();
     this.isEditing = true;
     this.editedOrderNumber = this.selectedSong?.orderNumber != null && !isNaN(Number(this.selectedSong.orderNumber)) ? Number(this.selectedSong.orderNumber) : null;
     this.editedGeneralOrderNumber = this.selectedSong?.generalOrderNumber != null && !isNaN(Number(this.selectedSong.generalOrderNumber)) ? Number(this.selectedSong.generalOrderNumber) : null;
@@ -1290,7 +1376,7 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   }
 
   resetZoom() {
-    this.fontSize = 16;
+    this.fontSize = 18;
     console.log('Reset zoom - Font size:', this.fontSize);
   }
 

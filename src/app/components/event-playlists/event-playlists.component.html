@@ -1,0 +1,663 @@
+<div class="playlists-page">
+  <header class="playlists-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button type="button" class="back-btn" *ngIf="!selectedPlaylist" (click)="goBack()">
+          ← Dashboard
+        </button>
+        <button type="button" class="back-btn" *ngIf="selectedPlaylist" (click)="backToPlaylistsList()">
+          ← Todas las Playlists
+        </button>
+        <div class="header-titles">
+          <h1>{{ selectedPlaylist ? selectedPlaylist.name : '🎶 Playlists de Eventos' }}</h1>
+          <p *ngIf="!selectedPlaylist">
+            Repertorios ordenados por evento y listas especiales de la estudiantina
+          </p>
+          <p *ngIf="selectedPlaylist">
+            <ng-container *ngIf="selectedPlaylist.eventTitle">🎉 {{ selectedPlaylist.eventTitle }}</ng-container>
+            <ng-container *ngIf="selectedPlaylist.eventDate"> · 📅 {{ selectedPlaylist.eventDate }}</ng-container>
+            <ng-container *ngIf="!selectedPlaylist.eventTitle && !selectedPlaylist.eventDate">
+              Playlist general · {{ currentSongs.length }} {{ currentSongs.length === 1 ? 'canción' : 'canciones' }}
+            </ng-container>
+          </p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button
+          type="button"
+          class="header-primary-btn"
+          *ngIf="isAdmin && !selectedPlaylist"
+          (click)="openCreatePlaylistModal()">
+          ➕ Nueva Playlist
+        </button>
+        <button
+          type="button"
+          class="header-primary-btn"
+          *ngIf="isAdmin && selectedPlaylist"
+          (click)="openSongPickerModal()">
+          ➕ Agregar canciones
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="playlists-main">
+    <!-- =============================================================== -->
+    <!-- VISTA 1: LISTADO DE PLAYLISTS                                   -->
+    <!-- =============================================================== -->
+    <ng-container *ngIf="!selectedPlaylist">
+      <div class="toolbar-card">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input
+            type="text"
+            class="search-input"
+            [(ngModel)]="searchTerm"
+            placeholder="Buscar playlist por nombre, evento o canción...">
+          <button
+            type="button"
+            class="search-clear"
+            *ngIf="searchTerm"
+            (click)="searchTerm = ''">
+            ✕
+          </button>
+        </div>
+
+        <div class="filter-pills" role="tablist" aria-label="Filtrar playlists">
+          <button
+            type="button"
+            class="filter-pill"
+            [class.active]="filterMode === 'all'"
+            (click)="filterMode = 'all'">
+            Todas ({{ playlists.length }})
+          </button>
+          <button
+            type="button"
+            class="filter-pill"
+            [class.active]="filterMode === 'with-event'"
+            (click)="filterMode = 'with-event'">
+            🎉 Con evento ({{ withEventCount }})
+          </button>
+          <button
+            type="button"
+            class="filter-pill"
+            [class.active]="filterMode === 'general'"
+            (click)="filterMode = 'general'">
+            🎶 Generales ({{ generalCount }})
+          </button>
+        </div>
+      </div>
+
+      <!-- Loading -->
+      <div class="loading-card" *ngIf="loadingPlaylists">
+        <div class="spinner"></div>
+        <span>Cargando playlists...</span>
+      </div>
+
+      <!-- Estado vacío -->
+      <div class="empty-card" *ngIf="!loadingPlaylists && filteredPlaylists.length === 0">
+        <div class="empty-icon">🎶</div>
+        <h3>{{ playlists.length === 0 ? 'Aún no hay playlists creadas' : 'No se encontraron playlists' }}</h3>
+        <p *ngIf="playlists.length === 0 && isAdmin">
+          Crea tu primera playlist para un evento o presentación, elige las canciones del cancionero y ordénalas fácilmente.
+        </p>
+        <p *ngIf="playlists.length === 0 && !isAdmin">
+          Cuando el administrador cree una playlist para un evento, aparecerá aquí para que puedas verla y ensayarla.
+        </p>
+        <p *ngIf="playlists.length > 0">
+          Prueba limpiando el buscador o cambiando el filtro seleccionado.
+        </p>
+        <button
+          type="button"
+          class="btn-primary"
+          *ngIf="playlists.length === 0 && isAdmin"
+          (click)="openCreatePlaylistModal()">
+          ➕ Crear primera playlist
+        </button>
+        <button
+          type="button"
+          class="btn-secondary"
+          *ngIf="playlists.length > 0"
+          (click)="searchTerm = ''; filterMode = 'all'">
+          Limpiar filtros
+        </button>
+      </div>
+
+      <!-- Cuadrícula de Playlists -->
+      <div class="playlists-grid" *ngIf="!loadingPlaylists && filteredPlaylists.length > 0">
+        <article
+          class="playlist-summary-card"
+          *ngFor="let pl of filteredPlaylists"
+          (click)="selectPlaylist(pl)">
+          <div class="card-top">
+            <div class="card-badges">
+              <span class="badge-songs">🎵 {{ pl.songs.length }} {{ pl.songs.length === 1 ? 'canción' : 'canciones' }}</span>
+              <span class="badge-event" *ngIf="pl.eventTitle">🎉 {{ pl.eventTitle }}</span>
+              <span class="badge-general" *ngIf="!pl.eventTitle">🎶 General</span>
+            </div>
+            <span class="badge-date" *ngIf="pl.eventDate">📅 {{ pl.eventDate }}</span>
+          </div>
+
+          <h3 class="card-title" [title]="pl.name">{{ pl.name }}</h3>
+          <p class="card-desc" *ngIf="pl.description">{{ pl.description }}</p>
+
+          <!-- Vista previa de las primeras canciones -->
+          <div class="card-preview" *ngIf="pl.songs.length > 0">
+            <div class="preview-song" *ngFor="let s of pl.songs.slice(0, 4); let idx = index">
+              <span class="preview-num">{{ idx + 1 }}</span>
+              <span class="preview-title">{{ getSongById(s.songId)?.title || s.title }}</span>
+            </div>
+            <span class="preview-more" *ngIf="pl.songs.length > 4">
+              +{{ pl.songs.length - 4 }} canciones más...
+            </span>
+          </div>
+
+          <div class="card-preview empty" *ngIf="pl.songs.length === 0">
+            <span>Sin canciones agregadas todavía</span>
+          </div>
+
+          <div class="card-footer" (click)="$event.stopPropagation()">
+            <button type="button" class="card-open-btn" (click)="selectPlaylist(pl)">
+              Abrir Playlist →
+            </button>
+            <div class="card-icon-actions">
+              <button
+                type="button"
+                class="mini-icon-btn"
+                *ngIf="pl.songs.length > 0"
+                (click)="copyPlaylistToClipboard(pl, $event)"
+                title="Copiar lista para WhatsApp">
+                📋
+              </button>
+              <button
+                type="button"
+                class="mini-icon-btn"
+                *ngIf="isAdmin"
+                (click)="openEditPlaylistModal(pl, $event)"
+                title="Editar nombre o evento">
+                ✏️
+              </button>
+              <button
+                type="button"
+                class="mini-icon-btn"
+                *ngIf="isAdmin"
+                (click)="duplicatePlaylist(pl, $event)"
+                title="Duplicar playlist">
+                📑
+              </button>
+              <button
+                type="button"
+                class="mini-icon-btn danger"
+                *ngIf="isAdmin"
+                (click)="deletePlaylist(pl, $event)"
+                title="Eliminar playlist">
+                🗑️
+              </button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </ng-container>
+
+    <!-- =============================================================== -->
+    <!-- VISTA 2: DETALLE Y EDITOR DE LA PLAYLIST SELECCIONADA           -->
+    <!-- =============================================================== -->
+    <ng-container *ngIf="selectedPlaylist">
+      <div class="detail-panel">
+        <div class="detail-top-bar">
+          <div class="detail-meta-info">
+            <div class="detail-badges">
+              <span class="badge-songs">🎵 {{ currentSongs.length }} {{ currentSongs.length === 1 ? 'canción' : 'canciones' }}</span>
+              <span class="badge-date" *ngIf="selectedPlaylist.eventDate">📅 {{ selectedPlaylist.eventDate }}</span>
+              <button
+                type="button"
+                class="badge-event-link"
+                *ngIf="selectedPlaylist.eventId"
+                (click)="openLinkedEvent(selectedPlaylist.eventId, $event)">
+                🎉 Ver evento: {{ selectedPlaylist.eventTitle || 'Ir al evento' }} ↗
+              </button>
+              <span class="saving-pill" *ngIf="isSaving">⏳ Guardando...</span>
+            </div>
+            <p class="detail-description" *ngIf="selectedPlaylist.description">
+              {{ selectedPlaylist.description }}
+            </p>
+          </div>
+
+          <div class="detail-actions">
+            <button
+              type="button"
+              class="btn-secondary"
+              *ngIf="currentSongs.length > 0"
+              (click)="copyPlaylistToClipboard()">
+              📋 Copiar WhatsApp
+            </button>
+            <button
+              type="button"
+              class="btn-secondary"
+              *ngIf="isAdmin"
+              (click)="openEditPlaylistModal(selectedPlaylist)">
+              ✏️ Editar datos
+            </button>
+            <button
+              type="button"
+              class="btn-primary"
+              *ngIf="isAdmin"
+              (click)="openSongPickerModal()">
+              ➕ Elegir canciones
+            </button>
+            <button
+              type="button"
+              class="btn-danger-ghost"
+              *ngIf="isAdmin && currentSongs.length > 0"
+              (click)="clearCurrentPlaylistSongs()">
+              🗑️ Vaciar
+            </button>
+          </div>
+        </div>
+
+        <div class="reorder-hint" *ngIf="isAdmin && currentSongs.length > 1">
+          <span class="hint-desktop">✋ <b>Modo ordenamiento:</b> arrastra cualquier canción desde <b>⋮⋮</b> o usa <b>↑ / ↓</b> para definir el orden exacto de la presentación.</span>
+          <span class="hint-mobile">↕️ <b>Ordenar playlist:</b> usa los botones <b>↑ / ↓</b> en cada canción para cambiar su posición.</span>
+        </div>
+
+        <!-- Estado vacío dentro de la playlist -->
+        <div class="empty-card inner" *ngIf="currentSongs.length === 0">
+          <div class="empty-icon">🎼</div>
+          <h3>Esta playlist aún no tiene canciones</h3>
+          <p *ngIf="isAdmin">Selecciona canciones del cancionero y después ordénalas como se tocarán en el evento.</p>
+          <p *ngIf="!isAdmin">El administrador todavía no ha agregado canciones a esta playlist.</p>
+          <button
+            type="button"
+            class="btn-primary"
+            *ngIf="isAdmin"
+            (click)="openSongPickerModal()">
+            ➕ Agregar canciones del cancionero
+          </button>
+        </div>
+
+        <!-- Lista ordenada de canciones -->
+        <div class="songs-order-list" *ngIf="currentSongs.length > 0">
+          <div
+            class="song-order-row"
+            *ngFor="let item of currentSongs; let idx = index"
+            [class.is-dragging]="draggedSongIndex === idx"
+            [class.drag-over-before]="dragOverSongIndex === idx && dragDropPosition === 'before'"
+            [class.drag-over-after]="dragOverSongIndex === idx && dragDropPosition === 'after'"
+            [attr.draggable]="isAdmin ? 'true' : null"
+            (dragstart)="onDragStart($event, idx)"
+            (dragover)="onDragOver($event, idx)"
+            (dragleave)="onDragLeave(idx)"
+            (drop)="onDrop($event, idx)"
+            (dragend)="onDragEnd()"
+            (click)="openSongLyrics(idx)">
+
+            <div class="song-row-left">
+              <span
+                class="drag-handle"
+                *ngIf="isAdmin"
+                title="Arrastra para reordenar"
+                (click)="$event.stopPropagation()">
+                ⋮⋮
+              </span>
+              <span class="order-badge">{{ idx + 1 }}</span>
+
+              <div class="song-info">
+                <span class="song-title" [title]="getSongById(item.songId)?.title || item.title">
+                  {{ getSongById(item.songId)?.title || item.title }}
+                </span>
+                <div class="song-meta-row">
+                  <span class="meta-pill cat" *ngIf="getSongById(item.songId)?.category || item.category">
+                    📂 {{ getSongById(item.songId)?.category || item.category }}
+                  </span>
+                  <span class="meta-pill num" *ngIf="getSongById(item.songId)?.orderNumber != null">
+                    Carpeta #{{ getSongById(item.songId)?.orderNumber }}
+                  </span>
+                  <span class="meta-pill num-general" *ngIf="getSongById(item.songId)?.generalOrderNumber != null">
+                    Gral #{{ getSongById(item.songId)?.generalOrderNumber }}
+                  </span>
+                  <span class="meta-pill note" *ngIf="item.note">
+                    📝 {{ item.note }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="song-row-actions" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="row-btn lyrics"
+                (click)="openSongLyrics(idx)"
+                title="Ver letra y acordes">
+                📜 <span>Letra</span>
+              </button>
+
+              <div class="song-row-admin-btns" *ngIf="isAdmin">
+                <button
+                  type="button"
+                  class="row-btn"
+                  (click)="editSongNote(idx, $event)"
+                  [title]="item.note ? 'Editar nota' : 'Agregar nota (tono, momento, etc.)'">
+                  📝
+                </button>
+                <button
+                  type="button"
+                  class="row-btn"
+                  [disabled]="idx === 0 || isSaving"
+                  (click)="moveSongStep(idx, 'up', $event)"
+                  title="Subir una posición">
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  class="row-btn"
+                  [disabled]="idx === currentSongs.length - 1 || isSaving"
+                  (click)="moveSongStep(idx, 'down', $event)"
+                  title="Bajar una posición">
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  class="row-btn remove"
+                  [disabled]="isSaving"
+                  (click)="removeSongFromPlaylist(idx, $event)"
+                  title="Quitar de la playlist">
+                  ✕
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  </main>
+
+  <!-- =============================================================== -->
+  <!-- MODAL: CREAR / EDITAR DATOS DE PLAYLIST (ADMIN)                 -->
+  <!-- =============================================================== -->
+  <div class="modal-backdrop" *ngIf="showPlaylistFormModal" (click)="closePlaylistFormModal()">
+    <div class="modal-card form-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h3>{{ editingPlaylistId ? '✏️ Editar Playlist' : '➕ Nueva Playlist' }}</h3>
+          <p>Puedes vincularla a un evento o dejarla como playlist general</p>
+        </div>
+        <button type="button" class="modal-close" (click)="closePlaylistFormModal()">✕</button>
+      </div>
+
+      <div class="modal-body form-body">
+        <div class="form-field">
+          <label for="pl-event">🎉 Evento asociado (opcional)</label>
+          <select
+            id="pl-event"
+            class="form-control"
+            [(ngModel)]="playlistForm.eventId"
+            (ngModelChange)="onEventSelectionChange()">
+            <option value="">-- Sin evento vinculado (Playlist general) --</option>
+            <option *ngFor="let ev of events" [value]="ev.id">
+              {{ ev.date ? ev.date + ' · ' : '' }}{{ ev.title }}
+            </option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="pl-name">🎶 Nombre de la Playlist *</label>
+          <input
+            id="pl-name"
+            type="text"
+            class="form-control"
+            [(ngModel)]="playlistForm.name"
+            placeholder="Ej: Mañanitas Virgen de Guadalupe, Misa Dominical...">
+        </div>
+
+        <div class="form-field">
+          <label for="pl-date">📅 Fecha de referencia (opcional)</label>
+          <input
+            id="pl-date"
+            type="date"
+            class="form-control"
+            [(ngModel)]="playlistForm.eventDate">
+        </div>
+
+        <div class="form-field">
+          <label for="pl-desc">📝 Notas o descripción (opcional)</label>
+          <textarea
+            id="pl-desc"
+            class="form-control"
+            rows="3"
+            [(ngModel)]="playlistForm.description"
+            placeholder="Ej: Vestimenta de gala, empezar con entrada suave..."></textarea>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" (click)="closePlaylistFormModal()" [disabled]="isSaving">
+          Cancelar
+        </button>
+        <button type="button" class="btn-primary" (click)="savePlaylistForm()" [disabled]="isSaving">
+          {{ isSaving ? '⏳ Guardando...' : (editingPlaylistId ? '💾 Guardar cambios' : 'Crear Playlist') }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================================================== -->
+  <!-- MODAL: SELECTOR DE CANCIONES DEL CANCIONERO (ADMIN)             -->
+  <!-- =============================================================== -->
+  <div class="modal-backdrop" *ngIf="showSongPickerModal" (click)="closeSongPickerModal()">
+    <div class="modal-card picker-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h3>🎵 Elegir Canciones del Cancionero</h3>
+          <p>{{ selectedPlaylist?.name }} · <b>{{ currentSongs.length }}</b> seleccionadas</p>
+        </div>
+        <button type="button" class="modal-close" (click)="closeSongPickerModal()">✕</button>
+      </div>
+
+      <div class="picker-controls">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input
+            type="text"
+            class="search-input"
+            [(ngModel)]="pickerSearchTerm"
+            placeholder="Buscar canción por título, número (#) o carpeta...">
+          <button
+            type="button"
+            class="search-clear"
+            *ngIf="pickerSearchTerm"
+            (click)="pickerSearchTerm = ''">
+            ✕
+          </button>
+        </div>
+
+        <div class="category-pills">
+          <button
+            type="button"
+            class="cat-chip"
+            [class.active]="pickerCategoryFilter === 'all'"
+            (click)="pickerCategoryFilter = 'all'">
+            Todas ({{ allSongs.length }})
+          </button>
+          <button
+            type="button"
+            class="cat-chip"
+            *ngFor="let cat of songCategories"
+            [class.active]="pickerCategoryFilter === cat"
+            (click)="pickerCategoryFilter = cat">
+            {{ cat }} ({{ getCategorySongCount(cat) }})
+          </button>
+        </div>
+
+        <div class="picker-bulk-row" *ngIf="pickerCategoryFilter !== 'all'">
+          <span>Carpeta: <b>{{ pickerCategoryFilter }}</b></span>
+          <button
+            type="button"
+            class="bulk-add-btn"
+            [disabled]="isSaving"
+            (click)="addCategoryToPlaylist(pickerCategoryFilter)">
+            ➕ Agregar toda la carpeta
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-body picker-body">
+        <div class="loading-card compact" *ngIf="loadingSongs">
+          <div class="spinner"></div>
+          <span>Cargando cancionero...</span>
+        </div>
+
+        <div class="empty-card compact" *ngIf="!loadingSongs && getFilteredPickerSongs().length === 0">
+          <p>No se encontraron canciones con ese filtro.</p>
+          <button type="button" class="btn-secondary" (click)="pickerSearchTerm = ''; pickerCategoryFilter = 'all'">
+            Limpiar filtros
+          </button>
+        </div>
+
+        <div class="picker-list" *ngIf="!loadingSongs && getFilteredPickerSongs().length > 0">
+          <div
+            class="picker-item"
+            *ngFor="let song of getFilteredPickerSongs()"
+            [class.selected]="isSongInCurrentPlaylist(song.id)"
+            (click)="toggleSongInPlaylist(song)">
+            <div class="picker-item-left">
+              <span class="picker-pos" *ngIf="isSongInCurrentPlaylist(song.id)">
+                #{{ getSongPositionInCurrentPlaylist(song.id) }}
+              </span>
+              <div class="picker-text">
+                <span class="picker-title" [title]="song.title">{{ song.title }}</span>
+                <span class="picker-meta">
+                  📂 {{ song.category || 'Sin carpeta' }}
+                  <ng-container *ngIf="song.orderNumber != null"> · #{{ song.orderNumber }}</ng-container>
+                  <ng-container *ngIf="song.composers"> · {{ song.composers }}</ng-container>
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="picker-toggle-btn"
+              [class.in-playlist]="isSongInCurrentPlaylist(song.id)"
+              [disabled]="isSaving">
+              {{ isSongInCurrentPlaylist(song.id) ? '✓ Agregada' : '+ Agregar' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="footer-summary">
+          {{ currentSongs.length }} {{ currentSongs.length === 1 ? 'canción' : 'canciones' }} en la playlist
+        </span>
+        <button type="button" class="btn-primary" (click)="closeSongPickerModal()">
+          Listo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================================================== -->
+  <!-- MODAL: VISOR DE LETRA EN MODO PRESENTACIÓN                      -->
+  <!-- =============================================================== -->
+  <div
+    class="modal-backdrop"
+    [class.fullscreen-backdrop]="isLyricsFullscreen"
+    *ngIf="viewingSongIndex !== null"
+    (click)="!isLyricsFullscreen && closeSongLyrics()">
+    <div
+      class="modal-card lyrics-modal"
+      [class.is-fullscreen]="isLyricsFullscreen"
+      (click)="$event.stopPropagation()">
+      <!-- Botón flotante mínimo solo para salir de pantalla completa -->
+      <button
+        *ngIf="isLyricsFullscreen"
+        type="button"
+        class="fs-floating-exit-btn"
+        (click)="exitLyricsFullscreen()"
+        aria-label="Salir de pantalla completa"
+        title="Salir de pantalla completa">
+        ✕
+      </button>
+
+      <div class="modal-header lyrics-modal-header" *ngIf="!isLyricsFullscreen">
+        <div class="modal-header-text">
+          <div class="lyrics-top-row">
+            <span class="lyrics-counter">
+              Canción {{ viewingSongIndex + 1 }} de {{ currentSongs.length }}
+            </span>
+            <button
+              type="button"
+              class="modal-close mobile-only-close"
+              (click)="closeSongLyrics()"
+              aria-label="Cerrar">
+              ✕
+            </button>
+          </div>
+          <h3>{{ getViewingSong()?.title || getViewingItem()?.title }}</h3>
+          <p *ngIf="getViewingItem()?.note" class="lyrics-note-pill">
+            📝 {{ getViewingItem()?.note }}
+          </p>
+        </div>
+
+        <div class="lyrics-header-tools">
+          <div class="zoom-group">
+            <button type="button" class="zoom-btn" (click)="zoomLyricsOut()" [disabled]="lyricsFontSize <= minLyricsFontSize">A-</button>
+            <button type="button" class="zoom-btn" (click)="resetLyricsZoom()">A</button>
+            <button type="button" class="zoom-btn" (click)="zoomLyricsIn()" [disabled]="lyricsFontSize >= maxLyricsFontSize">A+</button>
+          </div>
+          <button
+            type="button"
+            class="fullscreen-toggle-btn"
+            (click)="toggleLyricsFullscreen()"
+            title="Ver solo la letra en pantalla completa">
+            ⛶ Pantalla completa
+          </button>
+          <button type="button" class="modal-close desktop-only-close" (click)="closeSongLyrics()" aria-label="Cerrar">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-body lyrics-body">
+        <div class="lyrics-badges" *ngIf="!isLyricsFullscreen && getViewingSong() as song">
+          <span class="meta-pill cat" *ngIf="song.category">📂 {{ song.category }}</span>
+          <span class="meta-pill num" *ngIf="song.orderNumber != null">Carpeta #{{ song.orderNumber }}</span>
+          <span class="meta-pill num-general" *ngIf="song.generalOrderNumber != null">Gral #{{ song.generalOrderNumber }}</span>
+          <a
+            *ngIf="song.youtubeLink"
+            [href]="song.youtubeLink"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="audio-link">
+            🎧 Escuchar audio ↗
+          </a>
+        </div>
+
+        <div class="lyrics-block" *ngIf="!isLyricsFullscreen && getViewingSong()?.instrumentation">
+          <h4>🎸 Instrumentación</h4>
+          <pre class="lyrics-pre" [style.font-size.px]="lyricsFontSize">{{ getViewingSong()?.instrumentation }}</pre>
+        </div>
+
+        <div class="lyrics-block">
+          <h4 *ngIf="!isLyricsFullscreen">📜 Letra y Acordes</h4>
+          <pre class="lyrics-pre" [style.font-size.px]="getEffectiveLyricsFontSize()">{{ getViewingSong()?.structure || 'No hay letra registrada para esta canción.' }}</pre>
+        </div>
+      </div>
+
+      <div class="modal-footer" *ngIf="!isLyricsFullscreen">
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="viewingSongIndex === 0"
+          (click)="goToPrevSong()">
+          ← Anterior
+        </button>
+        <span class="footer-summary">{{ viewingSongIndex + 1 }} / {{ currentSongs.length }}</span>
+        <button
+          type="button"
+          class="btn-primary"
+          [disabled]="viewingSongIndex >= currentSongs.length - 1"
+          (click)="goToNextSong()">
+          Siguiente →
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

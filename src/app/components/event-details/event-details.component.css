@@ -153,6 +153,8 @@
 .event-badges {
   display: flex;
   gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 .type-badge, .attire-badge, .status-badge {
@@ -807,4 +809,26 @@
   padding: 0.4rem 0.75rem;
   border-radius: 0 6px 6px 0;
   margin-bottom: 0.75rem;
+}
+
+
+.open-playlist-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #e6f7f6;
+  color: #0f6b68;
+  border: 1.5px solid #99f6e4;
+  padding: 0.45rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.open-playlist-link-btn:hover {
+  background: #189d98;
+  border-color: #189d98;
+  color: #ffffff;
 }

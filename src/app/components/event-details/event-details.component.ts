@@ -632,4 +632,14 @@ export class EventDetailsComponent implements OnInit {
       }
     });
   }
+
+
+  openEventPlaylist() {
+    this.router.navigate(['/playlists'], {
+      queryParams: {
+        eventId: this.eventId,
+        returnUrl: '/event-details/' + this.eventId
+      }
+    });
+  }
 }

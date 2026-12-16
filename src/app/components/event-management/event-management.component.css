@@ -552,3 +552,36 @@
   background: #189d98;
   color: white;
 }
+
+.playlist-action-btn {
+  background: #e6f7f6;
+  color: #0f6b68;
+  border: 1.5px solid #b5e6e3;
+  padding: 0.4rem 0.85rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.playlist-action-btn:hover {
+  background: #189d98;
+  border-color: #189d98;
+  color: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .playlist-action-btn,
+  .edit-btn {
+    width: 100%;
+    min-height: 42px;
+    text-align: center;
+  }
+
+  .delete-btn {
+    margin-left: 0;
+    width: 100%;
+    min-height: 42px;
+  }
+}

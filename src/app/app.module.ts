@@ -44,6 +44,7 @@ import { ServiceWorkerModule } from '@angular/service-worker';
 import { environment } from '../environments/environment';
 import { InstrumentMaintenanceComponent } from './components/instrument-maintenance/instrument-maintenance.component';
 import { OrganigramaComponent } from './components/organigrama/organigrama.component';
+import { EventPlaylistsComponent } from './components/event-playlists/event-playlists.component';
 
 @NgModule({
   declarations: [
@@ -73,7 +74,8 @@ import { OrganigramaComponent } from './components/organigrama/organigrama.compo
     CalendarViewComponent,
     SafePipe,
     InstrumentMaintenanceComponent,
-    OrganigramaComponent
+    OrganigramaComponent,
+    EventPlaylistsComponent
   ],
   imports: [
     BrowserModule,

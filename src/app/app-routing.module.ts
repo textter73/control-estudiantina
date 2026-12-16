@@ -32,6 +32,7 @@ import { PayrollHistoryComponent } from './components/payroll-history/payroll-hi
 import { CalendarViewComponent } from './components/calendar-view/calendar-view.component';
 import { InstrumentMaintenanceComponent } from './components/instrument-maintenance/instrument-maintenance.component';
 import { OrganigramaComponent } from './components/organigrama/organigrama.component';
+import { EventPlaylistsComponent } from './components/event-playlists/event-playlists.component';
 
 const routes: Routes = [
   { path: '', component: LoginComponent },
@@ -50,6 +51,7 @@ const routes: Routes = [
   { path: 'payment-requests', component: PaymentRequestsComponent, canActivate: [AuthGuard] },
   { path: 'songbook', component: SongbookComponent, canActivate: [SongEditorGuard] },
   { path: 'songbook-list', component: SongbookListComponent, canActivate: [AuthGuard] },
+  { path: 'playlists', component: EventPlaylistsComponent, canActivate: [AuthGuard] },
   { path: 'documento-control', component: DocumentoControlComponent, canActivate: [DocumentadorGuard] },
   { path: 'mis-documentos', component: MisDocumentosComponent, canActivate: [AuthGuard] },
   { path: 'inventory-management', component: InventoryManagementComponent, canActivate: [InventoryGuard] },

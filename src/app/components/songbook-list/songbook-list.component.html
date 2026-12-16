@@ -432,6 +432,16 @@
                 </button>
               </div>
 
+              <!-- Botón de pantalla completa para la letra -->
+              <button
+                *ngIf="!isEditing && modalActiveTab === 'lyrics'"
+                type="button"
+                class="song-fullscreen-btn"
+                (click)="toggleLyricsFullscreen()"
+                title="Ver letra en pantalla completa">
+                ⛶ <span class="fs-label">Pantalla completa</span>
+              </button>
+
               <!-- Botón de editar -->
               <button *ngIf="canEditSongs && !isEditing" class="song-page-edit-btn" (click)="startEditing()">
                 ✏️ Editar
@@ -733,6 +743,14 @@
                  [class.protected-content]="!isEditing">
               <div class="lyrics-header-row">
                 <h3>📜 Letra y Acordes</h3>
+                <button
+                  *ngIf="!isEditing"
+                  type="button"
+                  class="lyrics-card-fs-btn"
+                  (click)="toggleLyricsFullscreen()"
+                  title="Ver letra en pantalla completa">
+                  ⛶ Pantalla completa
+                </button>
               </div>
               
               <pre class="lyrics-content full-width-lyrics" 
@@ -761,6 +779,27 @@
               </button>
             </div>
 
+          </div>
+        </div>
+      </div>
+
+      <!-- OVERLAY DE LETRA EN PANTALLA COMPLETA (SOLO LETRA) -->
+      <div
+        class="song-lyrics-fullscreen-overlay"
+        *ngIf="selectedSong && isLyricsFullscreen && !isEditing"
+        [class.screenshot-protection]="true">
+        <button
+          type="button"
+          class="song-fs-floating-exit"
+          (click)="exitLyricsFullscreen()"
+          aria-label="Salir de pantalla completa"
+          title="Salir de pantalla completa">
+          ✕
+        </button>
+
+        <div class="song-fs-body protected-content">
+          <div class="song-fs-block">
+            <pre class="song-fs-pre no-select protected-text" [style.font-size.px]="getFullscreenFontSize()">{{ selectedSong.structure || 'No hay letra disponible para esta canción.' }}</pre>
           </div>
         </div>
       </div>

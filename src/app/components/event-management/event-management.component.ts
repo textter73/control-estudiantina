@@ -340,6 +340,12 @@ export class EventManagementComponent implements OnInit {
     this.router.navigate(['/event-details', eventId], { queryParams: { returnUrl: '/event-management' } });
   }
 
+  openEventPlaylist(eventId: string) {
+    this.router.navigate(['/playlists'], {
+      queryParams: { eventId, returnUrl: '/event-management' }
+    });
+  }
+
   async createTransportRequest(eventId: string, eventData: any) {
     const transportRequest = {
       eventId: eventId,

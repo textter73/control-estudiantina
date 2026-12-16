@@ -695,16 +695,26 @@
       [class.night-mode]="isNightMode"
       (click)="$event.stopPropagation()">
 
-      <!-- Botón flotante mínimo para salir de pantalla completa -->
-      <button
-        *ngIf="isLyricsFullscreen"
-        type="button"
-        class="fs-floating-exit-btn"
-        (click)="exitLyricsFullscreen()"
-        aria-label="Salir de pantalla completa"
-        title="Salir de pantalla completa">
-        ✕
-      </button>
+      <!-- Botones flotantes mínimos en pantalla completa (controles para director + salir) -->
+      <div class="fs-floating-top-right" *ngIf="isLyricsFullscreen">
+        <button
+          *ngIf="isLeadingLive"
+          type="button"
+          class="fs-floating-hud-btn"
+          (click)="toggleFullscreenHudManually($event)"
+          aria-label="Controles de dirección en vivo"
+          title="Controles (Señales, Auto-scroll, Tamaño)">
+          ☰
+        </button>
+        <button
+          type="button"
+          class="fs-floating-exit-btn"
+          (click)="exitLyricsFullscreen()"
+          aria-label="Salir de pantalla completa"
+          title="Salir de pantalla completa">
+          ✕
+        </button>
+      </div>
 
       <!-- Aviso breve al cambiar canción con swipe o siguiendo al director -->
       <div class="swipe-toast-pill" *ngIf="swipeBannerText && !activeLiveCue">
@@ -748,6 +758,9 @@
             <span class="header-cue-chip" *ngIf="getViewingItem()?.lead">🎤 {{ getViewingItem()?.lead }}</span>
             <span class="header-cue-chip" *ngIf="getViewingItem()?.note">📝 {{ getViewingItem()?.note }}</span>
           </div>
+          <p class="director-line-hint" *ngIf="isLeadingLive">
+            👆 Toca cualquier renglón de la letra para señalar en vivo dónde vamos
+          </p>
         </div>
 
         <div class="lyrics-header-tools">
@@ -841,16 +854,48 @@
           <pre class="lyrics-pre" [style.font-size.px]="lyricsFontSize">{{ getViewingSong()?.instrumentation }}</pre>
         </div>
 
-        <!-- Letra con resaltado automático de (Coro), (Bis) y Acordes -->
+        <!-- Letra con resaltado automático de (Coro), (Bis), Acordes y puntero en vivo del Director -->
         <div class="lyrics-block">
           <h4 *ngIf="!isLyricsFullscreen">📜 Letra y Acordes</h4>
           <div class="lyrics-rendered" [style.font-size.px]="getEffectiveLyricsFontSize()">
-            <ng-container *ngFor="let line of getParsedLyricsLines()">
+            <ng-container *ngFor="let line of getParsedLyricsLines(); let lineIdx = index">
               <div *ngIf="line.kind === 'blank'" class="lyric-line-blank"></div>
-              <div *ngIf="line.kind === 'section'" class="lyric-line-section">{{ line.text }}</div>
-              <div *ngIf="line.kind === 'chords'" class="lyric-line-chords">{{ line.text }}</div>
-              <div *ngIf="line.kind === 'repeat'" class="lyric-line-repeat">{{ line.text }}</div>
-              <div *ngIf="line.kind === 'lyric'" class="lyric-line-text">{{ line.text }}</div>
+              <div
+                *ngIf="line.kind === 'section'"
+                class="lyric-line-section"
+                [attr.data-lyric-line]="lineIdx"
+                [class.director-pointable]="isLeadingLive"
+                [class.live-pointed-line]="(isLeadingLive || isFollowingDirector) && activeLiveLineIndex === lineIdx"
+                (click)="onLyricLineClick(lineIdx, line.kind, $event)">
+                {{ line.text }}
+              </div>
+              <div
+                *ngIf="line.kind === 'chords'"
+                class="lyric-line-chords"
+                [attr.data-lyric-line]="lineIdx"
+                [class.director-pointable]="isLeadingLive"
+                [class.live-pointed-line]="(isLeadingLive || isFollowingDirector) && activeLiveLineIndex === lineIdx"
+                (click)="onLyricLineClick(lineIdx, line.kind, $event)">
+                {{ line.text }}
+              </div>
+              <div
+                *ngIf="line.kind === 'repeat'"
+                class="lyric-line-repeat"
+                [attr.data-lyric-line]="lineIdx"
+                [class.director-pointable]="isLeadingLive"
+                [class.live-pointed-line]="(isLeadingLive || isFollowingDirector) && activeLiveLineIndex === lineIdx"
+                (click)="onLyricLineClick(lineIdx, line.kind, $event)">
+                {{ line.text }}
+              </div>
+              <div
+                *ngIf="line.kind === 'lyric'"
+                class="lyric-line-text"
+                [attr.data-lyric-line]="lineIdx"
+                [class.director-pointable]="isLeadingLive"
+                [class.live-pointed-line]="(isLeadingLive || isFollowingDirector) && activeLiveLineIndex === lineIdx"
+                (click)="onLyricLineClick(lineIdx, line.kind, $event)">
+                {{ line.text }}
+              </div>
             </ng-container>
           </div>
         </div>

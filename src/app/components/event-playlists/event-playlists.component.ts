@@ -114,9 +114,11 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   isFollowingDirector = false;
   showQuickCuePanel = false;
   activeLiveCue: PlaylistLiveCue | null = null;
+  activeLiveLineIndex: number | null = null;
   private lastSeenCueId: string | null = null;
   private liveCueTimer: any = null;
   private lastSyncedLiveIndex: number | null = null;
+  private lastSyncedLineIndex: number | null = null;
   private lastBroadcastScrollRatio = -1;
   private lastScrollBroadcastTime = 0;
   private scrollBroadcastTimer: any = null;
@@ -605,12 +607,15 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
     if (this.isLeadingLive) {
       this.isLeadingLive = false;
+      this.activeLiveLineIndex = null;
+      this.showQuickCuePanel = false;
       this.clearScrollBroadcastTimer();
       try {
         await this.playlistService.updatePlaylist(this.selectedPlaylist.id, {
           liveSession: {
             active: false,
             currentIndex: this.viewingSongIndex ?? -1,
+            activeLineIndex: null,
             isFullscreen: false,
             isNightMode: this.isNightMode,
             fontSize: this.lyricsFontSize,
@@ -684,6 +689,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
         liveSession: {
           active: true,
           currentIndex,
+          activeLineIndex: this.activeLiveLineIndex,
           isFullscreen: this.isLyricsFullscreen,
           isNightMode: this.isNightMode,
           fontSize: this.lyricsFontSize,
@@ -810,6 +816,67 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     }
   }
 
+  onLyricLineClick(lineIndex: number, lineKind: string, event: Event) {
+    if (!this.isLeadingLive || lineKind === 'blank') return;
+    event.stopPropagation();
+
+    if (this.showQuickCuePanel) {
+      this.showQuickCuePanel = false;
+    }
+
+    this.activeLiveLineIndex = this.activeLiveLineIndex === lineIndex ? null : lineIndex;
+    this.broadcastLiveState();
+  }
+
+  toggleFullscreenHudManually(event: Event) {
+    event.stopPropagation();
+    this.showFullscreenHud = !this.showFullscreenHud;
+    if (this.showFullscreenHud) {
+      this.scheduleHudHide();
+    } else if (this.hudHideTimer) {
+      clearTimeout(this.hudHideTimer);
+    }
+  }
+
+  private scrollHighlightedLineIntoView(lineIndex: number) {
+    setTimeout(() => {
+      const container = this.lyricsScrollContainer?.nativeElement;
+      if (!container) return;
+      const targetEl = container.querySelector(`[data-lyric-line="${lineIndex}"]`) as HTMLElement | null;
+      if (!targetEl) return;
+
+      this.isApplyingRemoteScroll = true;
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => {
+        this.isApplyingRemoteScroll = false;
+      }, 400);
+    }, 60);
+  }
+
+  private stepLiveLinePointer(direction: 1 | -1) {
+    if (!this.isLeadingLive || this.viewingSongIndex === null) return;
+    const lines = this.getParsedLyricsLines();
+    const nonBlankIndices = lines
+      .map((l, idx) => (l.kind !== 'blank' ? idx : -1))
+      .filter(idx => idx >= 0);
+    if (nonBlankIndices.length === 0) return;
+
+    let nextIdx: number;
+    if (this.activeLiveLineIndex === null) {
+      nextIdx = direction === 1 ? nonBlankIndices[0] : nonBlankIndices[nonBlankIndices.length - 1];
+    } else {
+      const pos = nonBlankIndices.indexOf(this.activeLiveLineIndex);
+      const nextPos = Math.max(0, Math.min(nonBlankIndices.length - 1, pos + direction));
+      nextIdx = nonBlankIndices[nextPos];
+    }
+
+    if (nextIdx !== this.activeLiveLineIndex) {
+      this.activeLiveLineIndex = nextIdx;
+      this.scrollHighlightedLineIntoView(nextIdx);
+      this.broadcastLiveState();
+    }
+  }
+
   toggleFollowDirector() {
     if (!this.selectedPlaylist?.liveSession?.active) return;
 
@@ -817,9 +884,12 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (this.isFollowingDirector) {
       this.isLeadingLive = false;
       this.lastSyncedLiveIndex = null;
+      this.lastSyncedLineIndex = null;
       this.applyRemoteLiveState(this.selectedPlaylist);
       this.showToast(`🎯 Siguiendo en vivo a ${this.selectedPlaylist.liveSession.leaderName || 'Director'}`);
     } else {
+      this.activeLiveLineIndex = null;
+      this.lastSyncedLineIndex = null;
       this.stopAutoScroll();
       this.showToast('Dejaste de seguir al director', 'info');
     }
@@ -830,6 +900,8 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (!live || !live.active) {
       if (this.isFollowingDirector) {
         this.isFollowingDirector = false;
+        this.activeLiveLineIndex = null;
+        this.lastSyncedLineIndex = null;
         this.stopAutoScroll();
         this.showToast('El director finalizó la sesión en vivo', 'info');
       }
@@ -908,7 +980,18 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       }
     }
 
-    // 6. Sincronizar posición de scroll (por porcentaje de altura, compatible entre distintos teléfonos)
+    // 6. Sincronizar renglón señalado por el director (y centrarlo suavemente en pantalla)
+    const incomingLine = typeof live.activeLineIndex === 'number' ? live.activeLineIndex : null;
+    const lineChanged = incomingLine !== this.lastSyncedLineIndex;
+    this.activeLiveLineIndex = incomingLine;
+    this.lastSyncedLineIndex = incomingLine;
+
+    if (incomingLine !== null && (lineChanged || songChanged)) {
+      this.scrollHighlightedLineIntoView(incomingLine);
+      return;
+    }
+
+    // 7. Sincronizar posición de scroll (por porcentaje de altura, compatible entre distintos teléfonos)
     if (typeof live.scrollRatio === 'number' && !isNaN(live.scrollRatio)) {
       const ratio = Math.max(0, Math.min(1, live.scrollRatio));
       setTimeout(() => {
@@ -1602,6 +1685,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (this.isSection(this.currentItems[index])) return;
 
     this.stopAutoScroll();
+    this.activeLiveLineIndex = null;
     this.viewingSongIndex = index;
     if (!preserveFullscreen) {
       this.isLyricsFullscreen = false;
@@ -1616,6 +1700,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
   private switchToSongPreservingView(index: number) {
     this.stopAutoScroll();
+    this.activeLiveLineIndex = null;
     this.viewingSongIndex = index;
     document.body.style.overflow = 'hidden';
     this.resetLyricsScrollPosition();
@@ -1626,6 +1711,8 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
   closeSongLyrics() {
     this.stopAutoScroll();
+    this.activeLiveLineIndex = null;
+    this.showQuickCuePanel = false;
     this.exitLyricsFullscreen(true);
     this.viewingSongIndex = null;
     document.body.style.overflow = 'auto';
@@ -1970,6 +2057,22 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   onArrowLeftKey() {
     if (this.viewingSongIndex !== null && this.hasPrevSong()) {
       this.goToPrevSong();
+    }
+  }
+
+  @HostListener('document:keydown.arrowdown', ['$event'])
+  onArrowDownKey(event: KeyboardEvent) {
+    if (this.isLeadingLive && this.viewingSongIndex !== null) {
+      event.preventDefault();
+      this.stepLiveLinePointer(1);
+    }
+  }
+
+  @HostListener('document:keydown.arrowup', ['$event'])
+  onArrowUpKey(event: KeyboardEvent) {
+    if (this.isLeadingLive && this.viewingSongIndex !== null) {
+      event.preventDefault();
+      this.stepLiveLinePointer(-1);
     }
   }
 

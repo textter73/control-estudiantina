@@ -1535,6 +1535,43 @@
   word-break: break-word;
 }
 
+.director-line-hint {
+  margin: 0.4rem 0 0 0 !important;
+  font-size: 0.78rem !important;
+  font-weight: 600;
+  color: #fef08a !important;
+}
+
+/* Renglón interactivo y puntero en vivo del Director */
+.director-pointable {
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.director-pointable:hover {
+  background: rgba(24, 157, 152, 0.1);
+}
+
+.live-pointed-line {
+  position: relative;
+  display: block;
+  background: linear-gradient(90deg, #fef08a 0%, #fef9c3 100%) !important;
+  color: #090d16 !important;
+  border-left: 5px solid #d97706 !important;
+  padding: 0.22em 0.55em 0.22em 0.75em !important;
+  margin: 0.14em -0.35em !important;
+  border-radius: 8px;
+  font-weight: 800 !important;
+  box-shadow: 0 3px 12px rgba(217, 119, 6, 0.28);
+}
+
+.live-pointed-line::before {
+  content: '▶ ';
+  color: #b45309;
+  font-weight: 900;
+}
+
 /* Indicaciones inline en pantalla completa */
 .fs-inline-cues {
   max-width: 960px;
@@ -1596,17 +1633,24 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Botón flotante salir */
-.fs-floating-exit-btn {
+/* Botones flotantes en esquina superior derecha de pantalla completa */
+.fs-floating-top-right {
   position: fixed;
   top: max(0.75rem, env(safe-area-inset-top));
   right: max(0.75rem, env(safe-area-inset-right));
   z-index: 2100;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.fs-floating-hud-btn,
+.fs-floating-exit-btn {
   width: 38px;
   height: 38px;
   border-radius: 9999px;
   border: 1px solid rgba(15, 23, 42, 0.16);
-  background: rgba(15, 23, 42, 0.35);
+  background: rgba(15, 23, 42, 0.38);
   color: #ffffff;
   font-size: 1rem;
   font-weight: 700;
@@ -1615,10 +1659,12 @@
   justify-content: center;
   cursor: pointer;
   backdrop-filter: blur(4px);
-  opacity: 0.55;
+  opacity: 0.6;
   transition: opacity 0.2s ease, background 0.2s ease;
 }
 
+.fs-floating-hud-btn:hover,
+.fs-floating-hud-btn:active,
 .fs-floating-exit-btn:hover,
 .fs-floating-exit-btn:active {
   opacity: 1;
@@ -1922,9 +1968,25 @@
   border-bottom-color: #1e293b;
 }
 
+.modal-card.lyrics-modal.night-mode .fs-floating-hud-btn,
 .modal-card.lyrics-modal.night-mode .fs-floating-exit-btn {
   background: rgba(255, 255, 255, 0.2);
   border-color: rgba(255, 255, 255, 0.25);
+}
+
+.modal-card.lyrics-modal.night-mode .director-pointable:hover {
+  background: rgba(45, 212, 191, 0.16);
+}
+
+.modal-card.lyrics-modal.night-mode .live-pointed-line {
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.32) 0%, rgba(251, 191, 36, 0.14) 100%) !important;
+  color: #fef08a !important;
+  border-left: 5px solid #fbbf24 !important;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.25);
+}
+
+.modal-card.lyrics-modal.night-mode .live-pointed-line::before {
+  color: #fbbf24;
 }
 
 .modal-card.lyrics-modal.night-mode .modal-footer {

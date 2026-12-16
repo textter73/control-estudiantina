@@ -25,6 +25,7 @@ export interface PlaylistLiveCue {
 export interface PlaylistLiveSession {
   active: boolean;
   currentIndex: number;
+  activeLineIndex?: number | null;
   isFullscreen?: boolean;
   isNightMode?: boolean;
   fontSize?: number;

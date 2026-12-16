@@ -18,6 +18,12 @@ export interface PlaylistSongItem {
 export interface PlaylistLiveSession {
   active: boolean;
   currentIndex: number;
+  isFullscreen?: boolean;
+  isNightMode?: boolean;
+  fontSize?: number;
+  scrollRatio?: number;
+  isAutoScrolling?: boolean;
+  autoScrollSpeed?: 'super-slow' | 'slow' | 'medium' | 'fast';
   leaderName?: string;
   leaderUid?: string;
   updatedAt?: any;

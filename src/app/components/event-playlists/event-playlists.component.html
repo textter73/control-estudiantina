@@ -235,7 +235,7 @@
           <span class="live-pulse-dot"></span>
           <div class="live-director-text">
             <strong>📡 Sesión en vivo activa</strong>
-            <span>Dirige: {{ selectedPlaylist.liveSession?.leaderName || 'Director' }}</span>
+            <span>Dirige: {{ selectedPlaylist.liveSession?.leaderName || 'Director' }} · Sincroniza canción, pantalla completa, scroll, modo noche y auto-scroll</span>
           </div>
         </div>
         <div class="live-director-cta">
@@ -782,10 +782,11 @@
         </div>
       </div>
 
-      <!-- Cuerpo desplazable de la letra (con Swipe izq/der y Tap para HUD en pantalla completa) -->
+      <!-- Cuerpo desplazable de la letra (con Swipe izq/der, sync de scroll y Tap para HUD) -->
       <div
         #lyricsScrollContainer
         class="modal-body lyrics-body"
+        (scroll)="onLyricsScroll()"
         (touchstart)="onLyricsTouchStart($event)"
         (touchend)="onLyricsTouchEnd($event)"
         (click)="onFullscreenAreaClick()">

@@ -106,10 +106,14 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   private touchStartY = 0;
   private touchStartTime = 0;
 
-  // Modo "Seguir al Director" en tiempo real
+  // Modo "Seguir al Director" en tiempo real (espejo completo)
   isLeadingLive = false;
   isFollowingDirector = false;
   private lastSyncedLiveIndex: number | null = null;
+  private lastBroadcastScrollRatio = -1;
+  private lastScrollBroadcastTime = 0;
+  private scrollBroadcastTimer: any = null;
+  private isApplyingRemoteScroll = false;
 
   // Cache de parseo de letra para resaltado de acordes y secciones
   private cachedLyricsSource: string | null = null;
@@ -549,11 +553,18 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
     if (this.isLeadingLive) {
       this.isLeadingLive = false;
+      this.clearScrollBroadcastTimer();
       try {
         await this.playlistService.updatePlaylist(this.selectedPlaylist.id, {
           liveSession: {
             active: false,
-            currentIndex: this.viewingSongIndex ?? 0,
+            currentIndex: this.viewingSongIndex ?? -1,
+            isFullscreen: false,
+            isNightMode: this.isNightMode,
+            fontSize: this.lyricsFontSize,
+            scrollRatio: 0,
+            isAutoScrolling: false,
+            autoScrollSpeed: this.autoScrollSpeed,
             leaderName: this.userProfile?.name || this.user?.email || 'Director',
             leaderUid: this.user?.uid || '',
             updatedAt: new Date()
@@ -575,33 +586,92 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     const startIdx = this.viewingSongIndex !== null ? this.viewingSongIndex : playable[0];
     this.isLeadingLive = true;
     this.isFollowingDirector = false;
+    this.lastBroadcastScrollRatio = -1;
 
     try {
-      await this.broadcastLiveIndex(startIdx);
-      this.showToast('📡 Dirigiendo en vivo: los integrantes pueden seguirte');
       if (this.viewingSongIndex === null) {
         this.openSongLyrics(startIdx);
+      } else {
+        await this.broadcastLiveState(startIdx, 0);
       }
+      this.showToast('📡 Dirigiendo en vivo: canción, scroll y pantalla completa sincronizados');
     } catch {
       this.isLeadingLive = false;
       Swal.fire('Error', 'No se pudo iniciar la dirección en vivo.', 'error');
     }
   }
 
-  private async broadcastLiveIndex(index: number) {
+  private getCurrentScrollRatio(): number {
+    const el = this.lyricsScrollContainer?.nativeElement;
+    if (!el) return 0;
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    if (maxScroll <= 0) return 0;
+    return Math.max(0, Math.min(1, Number((el.scrollTop / maxScroll).toFixed(4))));
+  }
+
+  private async broadcastLiveState(overrideIndex?: number, overrideScrollRatio?: number) {
     if (!this.isLeadingLive || !this.selectedPlaylist?.id) return;
+
+    const currentIndex =
+      overrideIndex !== undefined ? overrideIndex : (this.viewingSongIndex !== null ? this.viewingSongIndex : -1);
+    const scrollRatio =
+      overrideScrollRatio !== undefined ? overrideScrollRatio : this.getCurrentScrollRatio();
+
+    this.lastBroadcastScrollRatio = scrollRatio;
+    this.lastScrollBroadcastTime = Date.now();
+
     try {
       await this.playlistService.updatePlaylist(this.selectedPlaylist.id, {
         liveSession: {
           active: true,
-          currentIndex: index,
+          currentIndex,
+          isFullscreen: this.isLyricsFullscreen,
+          isNightMode: this.isNightMode,
+          fontSize: this.lyricsFontSize,
+          scrollRatio,
+          isAutoScrolling: this.isAutoScrolling,
+          autoScrollSpeed: this.autoScrollSpeed,
           leaderName: this.userProfile?.name || this.user?.email || 'Director',
           leaderUid: this.user?.uid || '',
           updatedAt: new Date()
         }
       });
     } catch (err) {
-      console.error('Error sincronizando índice en vivo:', err);
+      console.error('Error sincronizando estado en vivo:', err);
+    }
+  }
+
+  onLyricsScroll() {
+    if (!this.isLeadingLive || this.isApplyingRemoteScroll || this.viewingSongIndex === null) return;
+
+    const ratio = this.getCurrentScrollRatio();
+    const now = Date.now();
+    // Si está en auto-scroll, enviar checkpoints cada 1.2s; si es scroll manual, cada 300ms
+    const throttleMs = this.isAutoScrolling ? 1200 : 300;
+    const minDelta = this.isAutoScrolling ? 0.025 : 0.01;
+
+    if (Math.abs(ratio - this.lastBroadcastScrollRatio) < minDelta) return;
+
+    if (now - this.lastScrollBroadcastTime >= throttleMs) {
+      this.clearScrollBroadcastTimer();
+      this.broadcastLiveState(undefined, ratio);
+    } else {
+      this.clearScrollBroadcastTimer();
+      this.scrollBroadcastTimer = setTimeout(() => {
+        if (this.isLeadingLive && this.viewingSongIndex !== null) {
+          const latestRatio = this.getCurrentScrollRatio();
+          if (Math.abs(latestRatio - this.lastBroadcastScrollRatio) >= 0.008) {
+            this.broadcastLiveState(undefined, latestRatio);
+          }
+        }
+      }, throttleMs);
+    }
+  }
+
+  private clearScrollBroadcastTimer() {
+    if (this.scrollBroadcastTimer) {
+      clearTimeout(this.scrollBroadcastTimer);
+      this.scrollBroadcastTimer = null;
     }
   }
 
@@ -611,13 +681,11 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     this.isFollowingDirector = !this.isFollowingDirector;
     if (this.isFollowingDirector) {
       this.isLeadingLive = false;
-      const idx = this.selectedPlaylist.liveSession.currentIndex;
-      this.lastSyncedLiveIndex = idx;
-      if (idx != null && idx >= 0 && idx < this.currentItems.length && !this.isSection(this.currentItems[idx])) {
-        this.openSongLyrics(idx, true);
-      }
-      this.showToast(`🎯 Siguiendo a ${this.selectedPlaylist.liveSession.leaderName || 'Director'}`);
+      this.lastSyncedLiveIndex = null;
+      this.applyRemoteLiveState(this.selectedPlaylist);
+      this.showToast(`🎯 Siguiendo en vivo a ${this.selectedPlaylist.liveSession.leaderName || 'Director'}`);
     } else {
+      this.stopAutoScroll();
       this.showToast('Dejaste de seguir al director', 'info');
     }
   }
@@ -627,6 +695,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (!live || !live.active) {
       if (this.isFollowingDirector) {
         this.isFollowingDirector = false;
+        this.stopAutoScroll();
         this.showToast('El director finalizó la sesión en vivo', 'info');
       }
       this.isLeadingLive = false;
@@ -634,16 +703,91 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     }
 
     if (this.isFollowingDirector && live.leaderUid !== this.user?.uid) {
-      const targetIdx = live.currentIndex;
-      if (
-        targetIdx !== this.lastSyncedLiveIndex &&
-        targetIdx >= 0 &&
-        targetIdx < refreshed.songs.length &&
-        !this.isSection(refreshed.songs[targetIdx])
-      ) {
-        this.lastSyncedLiveIndex = targetIdx;
-        this.switchToSongPreservingView(targetIdx);
+      this.applyRemoteLiveState(refreshed);
+    }
+  }
+
+  private applyRemoteLiveState(playlist: EventPlaylist) {
+    const live = playlist.liveSession;
+    if (!live || !live.active) return;
+
+    // 1. Sincronizar Modo Noche y tamaño de letra
+    if (typeof live.isNightMode === 'boolean' && live.isNightMode !== this.isNightMode) {
+      this.isNightMode = live.isNightMode;
+    }
+    if (typeof live.fontSize === 'number' && !isNaN(live.fontSize)) {
+      this.lyricsFontSize = Math.max(this.minLyricsFontSize, Math.min(this.maxLyricsFontSize, live.fontSize));
+    }
+
+    // 2. Si el director cerró el visor de letra (currentIndex < 0)
+    if (live.currentIndex < 0) {
+      if (this.viewingSongIndex !== null) {
+        this.stopAutoScroll();
+        this.exitLyricsFullscreen();
+        this.viewingSongIndex = null;
+        document.body.style.overflow = 'auto';
       }
+      this.lastSyncedLiveIndex = -1;
+      return;
+    }
+
+    // 3. Sincronizar canción activa
+    const targetIdx = live.currentIndex;
+    const songChanged = targetIdx !== this.lastSyncedLiveIndex || this.viewingSongIndex !== targetIdx;
+    if (
+      songChanged &&
+      targetIdx >= 0 &&
+      targetIdx < playlist.songs.length &&
+      !this.isSection(playlist.songs[targetIdx])
+    ) {
+      this.lastSyncedLiveIndex = targetIdx;
+      this.switchToSongPreservingView(targetIdx);
+    }
+
+    // 4. Sincronizar Pantalla Completa (vista CSS 100dvh + WakeLock sin requerir clic)
+    if (typeof live.isFullscreen === 'boolean' && live.isFullscreen !== this.isLyricsFullscreen) {
+      if (live.isFullscreen) {
+        this.isLyricsFullscreen = true;
+        this.showFullscreenHud = false;
+        this.wakeLockService.enable();
+      } else {
+        this.exitLyricsFullscreen(true);
+      }
+    }
+
+    // 5. Sincronizar velocidad y estado de Auto-scroll
+    if (live.autoScrollSpeed) {
+      this.autoScrollSpeed = live.autoScrollSpeed;
+    }
+    if (typeof live.isAutoScrolling === 'boolean') {
+      if (live.isAutoScrolling && !this.isAutoScrolling) {
+        this.startAutoScroll();
+      } else if (!live.isAutoScrolling && this.isAutoScrolling) {
+        this.stopAutoScroll();
+      }
+    }
+
+    // 6. Sincronizar posición de scroll (por porcentaje de altura, compatible entre distintos teléfonos)
+    if (typeof live.scrollRatio === 'number' && !isNaN(live.scrollRatio)) {
+      const ratio = Math.max(0, Math.min(1, live.scrollRatio));
+      setTimeout(() => {
+        const el = this.lyricsScrollContainer?.nativeElement;
+        if (!el) return;
+        const maxScroll = el.scrollHeight - el.clientHeight;
+        if (maxScroll <= 0) return;
+
+        const targetTop = Math.round(ratio * maxScroll);
+        const diff = Math.abs(el.scrollTop - targetTop);
+        // Si ambos están en auto-scroll, solo corregir si se desfasó más de 30px
+        const threshold = this.isAutoScrolling ? 30 : 10;
+        if (diff >= threshold) {
+          this.isApplyingRemoteScroll = true;
+          el.scrollTo({ top: targetTop, behavior: songChanged ? 'auto' : 'smooth' });
+          setTimeout(() => {
+            this.isApplyingRemoteScroll = false;
+          }, 350);
+        }
+      }, songChanged ? 80 : 20);
     }
   }
 
@@ -1325,7 +1469,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     this.resetLyricsScrollPosition();
 
     if (this.isLeadingLive) {
-      this.broadcastLiveIndex(index);
+      this.broadcastLiveState(index, 0);
     }
   }
 
@@ -1341,9 +1485,12 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
   closeSongLyrics() {
     this.stopAutoScroll();
-    this.exitLyricsFullscreen();
+    this.exitLyricsFullscreen(true);
     this.viewingSongIndex = null;
     document.body.style.overflow = 'auto';
+    if (this.isLeadingLive) {
+      this.broadcastLiveState(-1, 0);
+    }
   }
 
   goToPrevSong() {
@@ -1354,7 +1501,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       const prevIdx = playable[pos - 1];
       this.switchToSongPreservingView(prevIdx);
       if (this.isLeadingLive) {
-        this.broadcastLiveIndex(prevIdx);
+        this.broadcastLiveState(prevIdx, 0);
       }
     }
   }
@@ -1367,7 +1514,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       const nextIdx = playable[pos + 1];
       this.switchToSongPreservingView(nextIdx);
       if (this.isLeadingLive) {
-        this.broadcastLiveIndex(nextIdx);
+        this.broadcastLiveState(nextIdx, 0);
       }
     }
   }
@@ -1380,6 +1527,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     } catch {}
     if (this.isLyricsFullscreen) {
       this.scheduleHudHide();
+    }
+    if (this.isLeadingLive) {
+      this.broadcastLiveState();
     }
   }
 
@@ -1400,10 +1550,13 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       } catch {
         // Fallback CSS fullscreen (ej. iOS Safari)
       }
+      if (this.isLeadingLive) {
+        this.broadcastLiveState();
+      }
     }
   }
 
-  exitLyricsFullscreen() {
+  exitLyricsFullscreen(skipBroadcast = false) {
     this.isLyricsFullscreen = false;
     this.showFullscreenHud = false;
     this.stopAutoScroll();
@@ -1416,6 +1569,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
         doc.webkitExitFullscreen();
       }
     } catch {}
+    if (!skipBroadcast && this.isLeadingLive) {
+      this.broadcastLiveState();
+    }
   }
 
   // Auto-scroll (Teleprompter)
@@ -1430,6 +1586,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (this.isLyricsFullscreen) {
       this.scheduleHudHide();
     }
+    if (this.isLeadingLive) {
+      this.broadcastLiveState();
+    }
   }
 
   setAutoScrollSpeed(speed: 'super-slow' | 'slow' | 'medium' | 'fast', event?: Event) {
@@ -1437,6 +1596,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     this.autoScrollSpeed = speed;
     if (this.isLyricsFullscreen) {
       this.scheduleHudHide();
+    }
+    if (this.isLeadingLive) {
+      this.broadcastLiveState();
     }
   }
 
@@ -1447,6 +1609,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     this.autoScrollSpeed = order[nextIdx];
     if (this.isLyricsFullscreen) {
       this.scheduleHudHide();
+    }
+    if (this.isLeadingLive) {
+      this.broadcastLiveState();
     }
   }
 
@@ -1561,6 +1726,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   private clearTimers() {
     if (this.hudHideTimer) clearTimeout(this.hudHideTimer);
     if (this.swipeBannerTimer) clearTimeout(this.swipeBannerTimer);
+    this.clearScrollBroadcastTimer();
   }
 
   // =========================================================
@@ -1669,6 +1835,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       this.showFullscreenHud = false;
       this.stopAutoScroll();
       this.wakeLockService.disable();
+      if (this.isLeadingLive) {
+        this.broadcastLiveState();
+      }
     }
   }
 
@@ -1687,6 +1856,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (event) event.stopPropagation();
     if (this.lyricsFontSize < this.maxLyricsFontSize) {
       this.lyricsFontSize += 2;
+      if (this.isLeadingLive) this.broadcastLiveState();
     }
   }
 
@@ -1694,12 +1864,14 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (event) event.stopPropagation();
     if (this.lyricsFontSize > this.minLyricsFontSize) {
       this.lyricsFontSize -= 2;
+      if (this.isLeadingLive) this.broadcastLiveState();
     }
   }
 
   resetLyricsZoom(event?: Event) {
     if (event) event.stopPropagation();
     this.lyricsFontSize = 18;
+    if (this.isLeadingLive) this.broadcastLiveState();
   }
 
   openLinkedEvent(eventId?: string | null, event?: Event) {

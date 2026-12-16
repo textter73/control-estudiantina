@@ -1,5 +1,5 @@
-<div class="playlists-page">
-  <header class="playlists-header">
+<div class="playlists-page" [class.fs-background-locked]="isLyricsFullscreen" [class.fs-bg-night]="isLyricsFullscreen && isNightMode">
+  <header class="playlists-header" [class.hidden-during-fs]="isLyricsFullscreen">
     <div class="header-inner">
       <div class="header-left">
         <button type="button" class="back-btn" *ngIf="!selectedPlaylist" (click)="goBack()">
@@ -42,7 +42,7 @@
     </div>
   </header>
 
-  <main class="playlists-main">
+  <main class="playlists-main" [class.hidden-during-fs]="isLyricsFullscreen">
     <!-- Aviso si no hay conexión o se abrió desde Playlists Descargadas -->
     <div class="offline-status-banner" *ngIf="isOffline || isOfflineOnlyView">
       <span *ngIf="isOffline">📡 <b>Modo sin conexión:</b> mostrando playlists y letras descargadas en este dispositivo.</span>

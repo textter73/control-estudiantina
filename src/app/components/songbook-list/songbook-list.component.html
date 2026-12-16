@@ -391,6 +391,7 @@
            =============================================================== -->
       <div class="song-detail-page-view" 
            *ngIf="selectedSong" 
+           [class.hidden-during-fs]="isLyricsFullscreen"
            [class.screenshot-protection]="!isEditing">
         
         <!-- Header superior de navegación y acciones de la canción -->

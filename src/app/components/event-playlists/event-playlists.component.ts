@@ -225,7 +225,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     this.wakeLockService.disable();
     window.removeEventListener('online', this.onOnlineBound);
     window.removeEventListener('offline', this.onOfflineBound);
-    document.body.style.overflow = 'auto';
+    this.lockDocumentScroll(false);
   }
 
   goBack() {
@@ -962,6 +962,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       if (live.isFullscreen) {
         this.isLyricsFullscreen = true;
         this.showFullscreenHud = false;
+        this.lockDocumentScroll(true);
         this.wakeLockService.enable();
       } else {
         this.exitLyricsFullscreen(true);
@@ -1713,9 +1714,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     this.stopAutoScroll();
     this.activeLiveLineIndex = null;
     this.showQuickCuePanel = false;
-    this.exitLyricsFullscreen(true);
     this.viewingSongIndex = null;
-    document.body.style.overflow = 'auto';
+    this.exitLyricsFullscreen(true);
+    this.lockDocumentScroll(false);
     if (this.isLeadingLive) {
       this.broadcastLiveState(-1, 0);
     }
@@ -1767,6 +1768,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     } else {
       this.isLyricsFullscreen = true;
       this.showFullscreenHud = this.isLeadingLive;
+      this.lockDocumentScroll(true);
       this.wakeLockService.enable();
       try {
         const docEl: any = document.documentElement;
@@ -1789,6 +1791,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     this.showFullscreenHud = false;
     this.stopAutoScroll();
     this.wakeLockService.disable();
+    this.lockDocumentScroll(this.viewingSongIndex !== null);
     try {
       const doc: any = document;
       if (doc.fullscreenElement && doc.exitFullscreen) {
@@ -1800,6 +1803,13 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (!skipBroadcast && this.isLeadingLive) {
       this.broadcastLiveState();
     }
+  }
+
+  private lockDocumentScroll(locked: boolean) {
+    document.body.style.overflow = locked ? 'hidden' : 'auto';
+    document.documentElement.style.overflow = locked ? 'hidden' : '';
+    document.documentElement.style.overscrollBehavior = locked ? 'none' : '';
+    document.body.style.overscrollBehavior = locked ? 'none' : '';
   }
 
   // Auto-scroll (Teleprompter)

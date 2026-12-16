@@ -3780,15 +3780,18 @@
 
 .song-lyrics-fullscreen-overlay {
   position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   background: #ffffff;
   z-index: 2000;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: none;
   box-sizing: border-box;
 }
 
@@ -3829,9 +3832,18 @@
 .song-fs-body {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom)) 1.25rem;
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(2rem, env(safe-area-inset-bottom)) 1.25rem;
   background: #ffffff;
+}
+
+.song-detail-page-view.hidden-during-fs {
+  visibility: hidden !important;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden !important;
+  pointer-events: none !important;
 }
 
 .song-fs-block {

@@ -146,6 +146,9 @@ export class SongbookListComponent implements OnInit, OnDestroy {
       this.isLyricsFullscreen = true;
       this.showFullscreenHud = false;
       document.body.style.overflow = 'hidden';
+      document.documentElement.style.overflow = 'hidden';
+      document.documentElement.style.overscrollBehavior = 'none';
+      document.body.style.overscrollBehavior = 'none';
       this.wakeLockService.enable();
       try {
         const docEl: any = document.documentElement;
@@ -170,6 +173,9 @@ export class SongbookListComponent implements OnInit, OnDestroy {
     }
     this.wakeLockService.disable();
     document.body.style.overflow = 'auto';
+    document.documentElement.style.overflow = '';
+    document.documentElement.style.overscrollBehavior = '';
+    document.body.style.overscrollBehavior = '';
     try {
       const doc: any = document;
       if (doc.fullscreenElement && doc.exitFullscreen) {

@@ -1,8 +1,9 @@
-import { Component, OnInit, OnDestroy, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, ViewChild, ElementRef } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AngularFirestore } from '@angular/fire/compat/firestore';
 import { AngularFireAuth } from '@angular/fire/compat/auth';
 import { SongbookService } from '../../services/songbook.service';
+import { WakeLockService } from '../../services/wake-lock.service';
 import {
   EventPlaylist,
   EventPlaylistService,
@@ -10,20 +11,39 @@ import {
 } from '../../services/event-playlist.service';
 import Swal from 'sweetalert2';
 
+export interface ParsedLyricLine {
+  text: string;
+  kind: 'section' | 'chords' | 'repeat' | 'lyric' | 'blank';
+}
+
+interface OfflinePlaylistBundle {
+  savedAt: string;
+  playlist: EventPlaylist;
+  songsMap: { [songId: string]: any };
+}
+
 @Component({
   selector: 'app-event-playlists',
   templateUrl: './event-playlists.component.html',
   styleUrls: ['./event-playlists.component.css']
 })
 export class EventPlaylistsComponent implements OnInit, OnDestroy {
+  @ViewChild('lyricsScrollContainer') lyricsScrollContainer?: ElementRef<HTMLDivElement>;
+
+  private readonly NIGHT_MODE_KEY = 'estudiantina_lyrics_night_mode';
+  private readonly OFFLINE_CACHE_KEY = 'estudiantina_offline_playlists_v1';
+
   user: any = null;
   userProfile: any = null;
   isAdmin = false;
+  isOffline = typeof navigator !== 'undefined' ? !navigator.onLine : false;
 
   // Datos principales
   playlists: EventPlaylist[] = [];
   events: any[] = [];
   allSongs: any[] = [];
+  offlineSongsMap: { [songId: string]: any } = {};
+  offlineCache: { [playlistId: string]: OfflinePlaylistBundle } = {};
   songCategories: string[] = [];
   loadingPlaylists = true;
   loadingSongs = true;
@@ -34,7 +54,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
   // Filtros del listado
   searchTerm = '';
-  filterMode: 'all' | 'with-event' | 'general' = 'all';
+  filterMode: 'all' | 'with-event' | 'general' | 'offline' = 'all';
 
   // Modal de crear / editar metadata de playlist
   showPlaylistFormModal = false;
@@ -51,21 +71,71 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   pickerSearchTerm = '';
   pickerCategoryFilter = 'all';
 
-  // Drag & Drop para ordenar canciones
+  // Drag & Drop para ordenar canciones y separadores
   draggedSongIndex: number | null = null;
   dragOverSongIndex: number | null = null;
   dragDropPosition: 'before' | 'after' = 'before';
 
-  // Modal visor de letra (Modo presentación)
+  // Visor de letra (Modo Atril / Presentación)
   viewingSongIndex: number | null = null;
   isLyricsFullscreen = false;
+  isNightMode = false;
   lyricsFontSize = 18;
   readonly minLyricsFontSize = 14;
   readonly maxLyricsFontSize = 36;
-  private wakeLockSentinel: any = null;
+
+  // Auto-scroll (Teleprompter)
+  isAutoScrolling = false;
+  autoScrollSpeed: 'super-slow' | 'slow' | 'medium' | 'fast' = 'super-slow';
+  private readonly speedPxPerSec: { [key in 'super-slow' | 'slow' | 'medium' | 'fast']: number } = {
+    'super-slow': 10,
+    slow: 18,
+    medium: 32,
+    fast: 52
+  };
+  private autoScrollRafId: number | null = null;
+  private lastScrollFrameTime = 0;
+  private scrollSubpixelAcc = 0;
+
+  // Swipe y HUD discreto en pantalla completa
+  showFullscreenHud = false;
+  swipeBannerText = '';
+  private hudHideTimer: any = null;
+  private swipeBannerTimer: any = null;
+  private touchStartX = 0;
+  private touchStartY = 0;
+  private touchStartTime = 0;
+
+  // Modo "Seguir al Director" en tiempo real
+  isLeadingLive = false;
+  isFollowingDirector = false;
+  private lastSyncedLiveIndex: number | null = null;
+
+  // Cache de parseo de letra para resaltado de acordes y secciones
+  private cachedLyricsSource: string | null = null;
+  private cachedParsedLines: ParsedLyricLine[] = [];
 
   private pendingEventIdParam: string | null = null;
   private handledRouteParam = false;
+
+  private readonly onOnlineBound = () => {
+    this.isOffline = false;
+  };
+  private readonly onOfflineBound = () => {
+    this.isOffline = true;
+    this.hydrateFromOfflineCache();
+  };
+
+  readonly sectionPresets = [
+    '⛪ Entrada',
+    '⛪ Ofertorio',
+    '⛪ Comunión',
+    '⛪ Salida',
+    '🎭 1er Set',
+    '☕ Descanso',
+    '🎭 2do Set',
+    '🎉 Cierre / Encore'
+  ];
 
   constructor(
     private route: ActivatedRoute,
@@ -73,26 +143,51 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     private afAuth: AngularFireAuth,
     private firestore: AngularFirestore,
     private songbookService: SongbookService,
-    private playlistService: EventPlaylistService
+    private playlistService: EventPlaylistService,
+    private wakeLockService: WakeLockService
   ) {}
 
   ngOnInit() {
     this.pendingEventIdParam = this.route.snapshot.queryParams['eventId'] || null;
+    this.isNightMode = localStorage.getItem(this.NIGHT_MODE_KEY) === 'true';
+    this.loadOfflineCacheFromStorage();
+
+    window.addEventListener('online', this.onOnlineBound);
+    window.addEventListener('offline', this.onOfflineBound);
+
+    if (this.isOffline) {
+      this.hydrateFromOfflineCache();
+    }
 
     this.afAuth.authState.subscribe(async (user) => {
       if (!user) {
-        this.router.navigate(['/']);
+        if (!this.isOffline) {
+          this.router.navigate(['/']);
+        }
         return;
       }
       this.user = user;
-      const userDoc = await this.firestore.collection('users').doc(user.uid).get().toPromise();
-      this.userProfile = userDoc?.data();
-      this.isAdmin = !!this.userProfile?.profiles?.includes('administrador');
+      try {
+        const userDoc = await this.firestore.collection('users').doc(user.uid).get().toPromise();
+        this.userProfile = userDoc?.data();
+        this.isAdmin = !!this.userProfile?.profiles?.includes('administrador');
+      } catch {
+        // Si no hay conexión, seguir en modo lectura offline
+      }
 
       this.loadPlaylists();
       this.loadEvents();
       this.loadSongs();
     });
+  }
+
+  ngOnDestroy() {
+    this.stopAutoScroll();
+    this.clearTimers();
+    this.wakeLockService.disable();
+    window.removeEventListener('online', this.onOnlineBound);
+    window.removeEventListener('offline', this.onOfflineBound);
+    document.body.style.overflow = 'auto';
   }
 
   goBack() {
@@ -104,59 +199,88 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     }
   }
 
+  private normalizePlaylistSongs(rawSongs: any[]): PlaylistSongItem[] {
+    return [...(rawSongs || [])]
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
+      .map((s, idx) => ({
+        itemType: s.itemType === 'section' ? 'section' : 'song',
+        sectionId: s.sectionId || '',
+        songId: s.songId || '',
+        order: idx + 1,
+        title: s.title || '',
+        category: s.category || '',
+        note: s.note || '',
+        musicalKey: s.musicalKey || '',
+        capo: s.capo || '',
+        lead: s.lead || ''
+      }));
+  }
+
   loadPlaylists() {
     this.loadingPlaylists = true;
-    this.playlistService.getPlaylists().subscribe((items: EventPlaylist[]) => {
-      this.playlists = (items || [])
-        .map(pl => ({
-          ...pl,
-          songs: [...(pl.songs || [])]
-            .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
-            .map((s, idx) => ({
-              songId: s.songId,
-              order: idx + 1,
-              title: s.title || '',
-              category: s.category || '',
-              note: s.note || ''
-            }))
-        }))
-        .sort((a, b) => {
-          const dateA = a.eventDate || '';
-          const dateB = b.eventDate || '';
-          if (dateA && dateB && dateA !== dateB) return dateB.localeCompare(dateA);
-          const updA = a.updatedAt?.toDate ? a.updatedAt.toDate().getTime() : 0;
-          const updB = b.updatedAt?.toDate ? b.updatedAt.toDate().getTime() : 0;
-          return updB - updA;
-        });
+    this.playlistService.getPlaylists().subscribe(
+      (items: EventPlaylist[]) => {
+        const normalized = (items || [])
+          .map(pl => ({
+            ...pl,
+            songs: this.normalizePlaylistSongs(pl.songs || [])
+          }))
+          .sort((a, b) => {
+            const dateA = a.eventDate || '';
+            const dateB = b.eventDate || '';
+            if (dateA && dateB && dateA !== dateB) return dateB.localeCompare(dateA);
+            const updA = a.updatedAt?.toDate ? a.updatedAt.toDate().getTime() : 0;
+            const updB = b.updatedAt?.toDate ? b.updatedAt.toDate().getTime() : 0;
+            return updB - updA;
+          });
 
-      if (this.selectedPlaylist?.id) {
-        const refreshed = this.playlists.find(p => p.id === this.selectedPlaylist!.id);
-        this.selectedPlaylist = refreshed || null;
+        this.playlists = normalized;
+
+        if (this.selectedPlaylist?.id) {
+          const refreshed = this.playlists.find(p => p.id === this.selectedPlaylist!.id);
+          this.selectedPlaylist = refreshed || null;
+
+          if (refreshed) {
+            this.handleLiveSessionUpdate(refreshed);
+          }
+        }
+
+        this.loadingPlaylists = false;
+        this.tryHandleEventIdParam();
+      },
+      () => {
+        // Fallback offline si Firestore falla
+        this.hydrateFromOfflineCache();
       }
-
-      this.loadingPlaylists = false;
-      this.tryHandleEventIdParam();
-    });
+    );
   }
 
   loadEvents() {
     this.firestore
       .collection('events', ref => ref.orderBy('date', 'desc'))
       .valueChanges({ idField: 'id' })
-      .subscribe((events: any[]) => {
-        this.events = events || [];
-        this.tryHandleEventIdParam();
-      });
+      .subscribe(
+        (events: any[]) => {
+          this.events = events || [];
+          this.tryHandleEventIdParam();
+        },
+        () => {}
+      );
   }
 
   loadSongs() {
     this.loadingSongs = true;
-    this.songbookService.getSongs().subscribe((res: any) => {
-      this.allSongs = res.map((doc: any) => ({ id: doc.payload.doc.id, ...doc.payload.doc.data() }));
-      const uniqueCats = [...new Set(this.allSongs.map(s => s.category).filter(Boolean))];
-      this.songCategories = uniqueCats.sort((a, b) => a.localeCompare(b));
-      this.loadingSongs = false;
-    });
+    this.songbookService.getSongs().subscribe(
+      (res: any) => {
+        this.allSongs = res.map((doc: any) => ({ id: doc.payload.doc.id, ...doc.payload.doc.data() }));
+        const uniqueCats = [...new Set(this.allSongs.map(s => s.category).filter(Boolean))];
+        this.songCategories = uniqueCats.sort((a, b) => a.localeCompare(b));
+        this.loadingSongs = false;
+      },
+      () => {
+        this.loadingSongs = false;
+      }
+    );
   }
 
   private tryHandleEventIdParam() {
@@ -178,6 +302,65 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   }
 
   // =========================================================
+  // HELPERS DE CANCIONES Y SEPARADORES
+  // =========================================================
+
+  isSection(item?: PlaylistSongItem | null): boolean {
+    return item?.itemType === 'section';
+  }
+
+  getPlaylistSongCount(playlist?: EventPlaylist | null): number {
+    if (!playlist?.songs) return 0;
+    return playlist.songs.filter(s => !this.isSection(s)).length;
+  }
+
+  getPreviewSongs(playlist: EventPlaylist): PlaylistSongItem[] {
+    return (playlist.songs || []).filter(s => !this.isSection(s)).slice(0, 4);
+  }
+
+  getDisplaySongNumber(index: number): number {
+    let count = 0;
+    for (let i = 0; i <= index && i < this.currentItems.length; i++) {
+      if (!this.isSection(this.currentItems[i])) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  getPlayableSongIndices(): number[] {
+    const indices: number[] = [];
+    this.currentItems.forEach((item, idx) => {
+      if (!this.isSection(item)) indices.push(idx);
+    });
+    return indices;
+  }
+
+  getCurrentPlayablePosition(): number {
+    if (this.viewingSongIndex === null) return 0;
+    const playable = this.getPlayableSongIndices();
+    const pos = playable.indexOf(this.viewingSongIndex);
+    return pos >= 0 ? pos + 1 : 0;
+  }
+
+  getTotalPlayableCount(): number {
+    return this.getPlayableSongIndices().length;
+  }
+
+  hasPrevSong(): boolean {
+    if (this.viewingSongIndex === null) return false;
+    const playable = this.getPlayableSongIndices();
+    return playable.indexOf(this.viewingSongIndex) > 0;
+  }
+
+  hasNextSong(): boolean {
+    if (this.viewingSongIndex === null) return false;
+    const playable = this.getPlayableSongIndices();
+    const pos = playable.indexOf(this.viewingSongIndex);
+    return pos >= 0 && pos < playable.length - 1;
+  }
+
+  // =========================================================
   // LISTADO Y FILTROS
   // =========================================================
 
@@ -188,6 +371,8 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       list = list.filter(p => !!p.eventId);
     } else if (this.filterMode === 'general') {
       list = list.filter(p => !p.eventId);
+    } else if (this.filterMode === 'offline') {
+      list = list.filter(p => !!p.id && this.isPlaylistSavedOffline(p.id));
     }
 
     const term = this.searchTerm.trim().toLowerCase();
@@ -212,12 +397,26 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     return this.playlists.filter(p => !p.eventId).length;
   }
 
+  get offlineCount(): number {
+    return this.playlists.filter(p => !!p.id && this.isPlaylistSavedOffline(p.id)).length;
+  }
+
   selectPlaylist(playlist: EventPlaylist) {
     this.selectedPlaylist = playlist;
+    this.isLeadingLive =
+      this.isAdmin &&
+      !!playlist.liveSession?.active &&
+      playlist.liveSession?.leaderUid === this.user?.uid;
+    this.isFollowingDirector = false;
+    this.lastSyncedLiveIndex = null;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   backToPlaylistsList() {
+    this.stopAutoScroll();
+    this.exitLyricsFullscreen();
+    this.isFollowingDirector = false;
+    this.isLeadingLive = false;
     this.selectedPlaylist = null;
     this.viewingSongIndex = null;
     this.showSongPickerModal = false;
@@ -230,7 +429,222 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   }
 
   getSongById(songId: string): any | null {
-    return this.allSongs.find(s => s.id === songId) || null;
+    if (!songId) return null;
+    const live = this.allSongs.find(s => s.id === songId);
+    if (live) return live;
+    return this.offlineSongsMap[songId] || null;
+  }
+
+  // =========================================================
+  // GUARDADO OFFLINE (SIN INTERNET)
+  // =========================================================
+
+  private loadOfflineCacheFromStorage() {
+    try {
+      const raw = localStorage.getItem(this.OFFLINE_CACHE_KEY);
+      if (raw) {
+        this.offlineCache = JSON.parse(raw) || {};
+        this.rebuildOfflineSongsMap();
+      }
+    } catch {
+      this.offlineCache = {};
+    }
+  }
+
+  private rebuildOfflineSongsMap() {
+    const merged: { [songId: string]: any } = {};
+    Object.values(this.offlineCache).forEach(bundle => {
+      if (bundle?.songsMap) {
+        Object.assign(merged, bundle.songsMap);
+      }
+    });
+    this.offlineSongsMap = merged;
+  }
+
+  private hydrateFromOfflineCache() {
+    this.loadOfflineCacheFromStorage();
+    const cachedList = Object.values(this.offlineCache)
+      .map(b => ({
+        ...b.playlist,
+        songs: this.normalizePlaylistSongs(b.playlist.songs || [])
+      }))
+      .sort((a, b) => (b.eventDate || '').localeCompare(a.eventDate || ''));
+
+    if (cachedList.length > 0 && this.playlists.length === 0) {
+      this.playlists = cachedList;
+    }
+    this.loadingPlaylists = false;
+    this.loadingSongs = false;
+  }
+
+  isPlaylistSavedOffline(playlistId?: string): boolean {
+    return !!playlistId && !!this.offlineCache[playlistId];
+  }
+
+  savePlaylistOffline(playlist?: EventPlaylist, event?: Event) {
+    if (event) event.stopPropagation();
+    const target = playlist || this.selectedPlaylist;
+    if (!target?.id) return;
+
+    const songsMap: { [songId: string]: any } = {};
+    (target.songs || []).forEach(item => {
+      if (!this.isSection(item) && item.songId) {
+        const song = this.getSongById(item.songId);
+        if (song) {
+          songsMap[item.songId] = {
+            id: song.id,
+            title: song.title || item.title,
+            category: song.category || item.category || '',
+            orderNumber: song.orderNumber ?? null,
+            generalOrderNumber: song.generalOrderNumber ?? null,
+            composers: song.composers || '',
+            instrumentation: song.instrumentation || '',
+            structure: song.structure || '',
+            youtubeLink: song.youtubeLink || ''
+          };
+        }
+      }
+    });
+
+    this.offlineCache[target.id] = {
+      savedAt: new Date().toISOString(),
+      playlist: {
+        id: target.id,
+        name: target.name,
+        description: target.description || '',
+        eventId: target.eventId || null,
+        eventTitle: target.eventTitle || null,
+        eventDate: target.eventDate || null,
+        songs: this.normalizePlaylistSongs(target.songs || [])
+      },
+      songsMap
+    };
+
+    try {
+      localStorage.setItem(this.OFFLINE_CACHE_KEY, JSON.stringify(this.offlineCache));
+      this.rebuildOfflineSongsMap();
+      this.showToast(`"${target.name}" guardada para usar sin internet`);
+    } catch {
+      Swal.fire('Espacio insuficiente', 'No se pudo guardar en el almacenamiento local del navegador.', 'warning');
+    }
+  }
+
+  removePlaylistOffline(playlistId?: string, event?: Event) {
+    if (event) event.stopPropagation();
+    if (!playlistId || !this.offlineCache[playlistId]) return;
+    delete this.offlineCache[playlistId];
+    try {
+      localStorage.setItem(this.OFFLINE_CACHE_KEY, JSON.stringify(this.offlineCache));
+      this.rebuildOfflineSongsMap();
+      this.showToast('Eliminada del almacenamiento offline', 'info');
+    } catch {}
+  }
+
+  // =========================================================
+  // MODO "SEGUIR AL DIRECTOR" EN TIEMPO REAL
+  // =========================================================
+
+  async toggleLeadLiveSession() {
+    if (!this.isAdmin || !this.selectedPlaylist?.id) return;
+
+    if (this.isLeadingLive) {
+      this.isLeadingLive = false;
+      try {
+        await this.playlistService.updatePlaylist(this.selectedPlaylist.id, {
+          liveSession: {
+            active: false,
+            currentIndex: this.viewingSongIndex ?? 0,
+            leaderName: this.userProfile?.name || this.user?.email || 'Director',
+            leaderUid: this.user?.uid || '',
+            updatedAt: new Date()
+          }
+        });
+        this.showToast('Dirección en vivo finalizada', 'info');
+      } catch {
+        Swal.fire('Error', 'No se pudo detener la sesión en vivo.', 'error');
+      }
+      return;
+    }
+
+    const playable = this.getPlayableSongIndices();
+    if (playable.length === 0) {
+      Swal.fire('Playlist vacía', 'Agrega canciones antes de iniciar la dirección en vivo.', 'info');
+      return;
+    }
+
+    const startIdx = this.viewingSongIndex !== null ? this.viewingSongIndex : playable[0];
+    this.isLeadingLive = true;
+    this.isFollowingDirector = false;
+
+    try {
+      await this.broadcastLiveIndex(startIdx);
+      this.showToast('📡 Dirigiendo en vivo: los integrantes pueden seguirte');
+      if (this.viewingSongIndex === null) {
+        this.openSongLyrics(startIdx);
+      }
+    } catch {
+      this.isLeadingLive = false;
+      Swal.fire('Error', 'No se pudo iniciar la dirección en vivo.', 'error');
+    }
+  }
+
+  private async broadcastLiveIndex(index: number) {
+    if (!this.isLeadingLive || !this.selectedPlaylist?.id) return;
+    try {
+      await this.playlistService.updatePlaylist(this.selectedPlaylist.id, {
+        liveSession: {
+          active: true,
+          currentIndex: index,
+          leaderName: this.userProfile?.name || this.user?.email || 'Director',
+          leaderUid: this.user?.uid || '',
+          updatedAt: new Date()
+        }
+      });
+    } catch (err) {
+      console.error('Error sincronizando índice en vivo:', err);
+    }
+  }
+
+  toggleFollowDirector() {
+    if (!this.selectedPlaylist?.liveSession?.active) return;
+
+    this.isFollowingDirector = !this.isFollowingDirector;
+    if (this.isFollowingDirector) {
+      this.isLeadingLive = false;
+      const idx = this.selectedPlaylist.liveSession.currentIndex;
+      this.lastSyncedLiveIndex = idx;
+      if (idx != null && idx >= 0 && idx < this.currentItems.length && !this.isSection(this.currentItems[idx])) {
+        this.openSongLyrics(idx, true);
+      }
+      this.showToast(`🎯 Siguiendo a ${this.selectedPlaylist.liveSession.leaderName || 'Director'}`);
+    } else {
+      this.showToast('Dejaste de seguir al director', 'info');
+    }
+  }
+
+  private handleLiveSessionUpdate(refreshed: EventPlaylist) {
+    const live = refreshed.liveSession;
+    if (!live || !live.active) {
+      if (this.isFollowingDirector) {
+        this.isFollowingDirector = false;
+        this.showToast('El director finalizó la sesión en vivo', 'info');
+      }
+      this.isLeadingLive = false;
+      return;
+    }
+
+    if (this.isFollowingDirector && live.leaderUid !== this.user?.uid) {
+      const targetIdx = live.currentIndex;
+      if (
+        targetIdx !== this.lastSyncedLiveIndex &&
+        targetIdx >= 0 &&
+        targetIdx < refreshed.songs.length &&
+        !this.isSection(refreshed.songs[targetIdx])
+      ) {
+        this.lastSyncedLiveIndex = targetIdx;
+        this.switchToSongPreservingView(targetIdx);
+      }
+    }
   }
 
   // =========================================================
@@ -336,7 +750,6 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
         });
         this.closePlaylistFormModal();
         this.showToast('Playlist creada. ¡Ahora elige las canciones!');
-        // Abrir automáticamente la playlist recién creada
         this.selectedPlaylist = {
           id: docRef.id,
           name: payload.name!,
@@ -411,6 +824,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
     try {
       await this.playlistService.deletePlaylist(playlist.id);
+      this.removePlaylistOffline(playlist.id);
       if (this.selectedPlaylist?.id === playlist.id) {
         this.backToPlaylistsList();
       }
@@ -422,19 +836,24 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   }
 
   // =========================================================
-  // GESTIÓN DE CANCIONES DENTRO DE LA PLAYLIST SELECCIONADA
+  // GESTIÓN DE CANCIONES, NOTAS MUSICALES Y SEPARADORES
   // =========================================================
 
-  get currentSongs(): PlaylistSongItem[] {
+  get currentItems(): PlaylistSongItem[] {
     return this.selectedPlaylist?.songs || [];
   }
 
+  get currentSongs(): PlaylistSongItem[] {
+    return this.currentItems.filter(i => !this.isSection(i));
+  }
+
   isSongInCurrentPlaylist(songId: string): boolean {
-    return this.currentSongs.some(item => item.songId === songId);
+    return this.currentItems.some(item => !this.isSection(item) && item.songId === songId);
   }
 
   getSongPositionInCurrentPlaylist(songId: string): number {
-    const idx = this.currentSongs.findIndex(item => item.songId === songId);
+    const playable = this.currentSongs;
+    const idx = playable.findIndex(item => item.songId === songId);
     return idx >= 0 ? idx + 1 : 0;
   }
 
@@ -485,17 +904,11 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     return this.allSongs.filter(s => s.category === category).length;
   }
 
-  private async persistSelectedSongs(updatedSongs: PlaylistSongItem[], toastMessage?: string) {
+  private async persistSelectedItems(updatedItems: PlaylistSongItem[], toastMessage?: string) {
     const playlistId = this.selectedPlaylist?.id;
     if (!playlistId || !this.selectedPlaylist) return;
 
-    const normalized: PlaylistSongItem[] = updatedSongs.map((item, idx) => ({
-      songId: item.songId,
-      order: idx + 1,
-      title: item.title || '',
-      category: item.category || '',
-      note: item.note || ''
-    }));
+    const normalized = this.normalizePlaylistSongs(updatedItems);
 
     this.selectedPlaylist = {
       ...this.selectedPlaylist,
@@ -507,7 +920,10 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       await this.playlistService.updatePlaylist(playlistId, {
         songs: normalized
       });
-      if (toastMessage) {
+      // Si estaba guardada offline, actualizar copia offline automáticamente
+      if (this.isPlaylistSavedOffline(playlistId)) {
+        this.savePlaylistOffline(this.selectedPlaylist);
+      } else if (toastMessage) {
         this.showToast(toastMessage);
       }
     } catch (error) {
@@ -520,23 +936,27 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
   async toggleSongInPlaylist(song: any) {
     if (!this.isAdmin || this.isSaving || !this.selectedPlaylist?.id) return;
-    const existingIdx = this.currentSongs.findIndex(item => item.songId === song.id);
+    const existingIdx = this.currentItems.findIndex(item => !this.isSection(item) && item.songId === song.id);
 
     if (existingIdx >= 0) {
-      const updated = this.currentSongs.filter((_, idx) => idx !== existingIdx);
-      await this.persistSelectedSongs(updated);
+      const updated = this.currentItems.filter((_, idx) => idx !== existingIdx);
+      await this.persistSelectedItems(updated);
     } else {
       const updated: PlaylistSongItem[] = [
-        ...this.currentSongs,
+        ...this.currentItems,
         {
+          itemType: 'song',
           songId: song.id,
-          order: this.currentSongs.length + 1,
+          order: this.currentItems.length + 1,
           title: song.title || 'Sin título',
           category: song.category || '',
-          note: ''
+          note: '',
+          musicalKey: '',
+          capo: '',
+          lead: ''
         }
       ];
-      await this.persistSelectedSongs(updated);
+      await this.persistSelectedItems(updated);
     }
   }
 
@@ -558,31 +978,121 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     }
 
     const updated: PlaylistSongItem[] = [
-      ...this.currentSongs,
+      ...this.currentItems,
       ...toAdd.map((s, idx) => ({
+        itemType: 'song' as const,
         songId: s.id,
-        order: this.currentSongs.length + idx + 1,
+        order: this.currentItems.length + idx + 1,
         title: s.title || 'Sin título',
         category: s.category || '',
-        note: ''
+        note: '',
+        musicalKey: '',
+        capo: '',
+        lead: ''
       }))
     ];
-    await this.persistSelectedSongs(updated, `+${toAdd.length} canciones agregadas de "${category}"`);
+    await this.persistSelectedItems(updated, `+${toAdd.length} canciones agregadas de "${category}"`);
   }
 
-  async removeSongFromPlaylist(index: number, event?: Event) {
+  async addSectionSeparator() {
+    if (!this.isAdmin || this.isSaving || !this.selectedPlaylist?.id) return;
+
+    const presetButtonsHtml = this.sectionPresets
+      .map(
+        p =>
+          `<button type="button" class="swal-section-chip" data-preset="${p}" style="padding:6px 10px;border-radius:999px;border:1px solid #cbd5e1;background:#f8fafc;color:#1e293b;font-size:13px;font-weight:600;cursor:pointer;">${p}</button>`
+      )
+      .join('');
+
+    const { value: title, isConfirmed } = await Swal.fire({
+      title: '➖ Agregar separador / bloque',
+      html: `
+        <div style="text-align:left;display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:13px;color:#64748b;">Elige un momento sugerido o escribe el tuyo:</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">${presetButtonsHtml}</div>
+          <input id="swal-section-input" class="swal2-input" style="margin:6px 0 0 0;width:100%;" placeholder="Ej: ⛪ Ofertorio, 🎭 2do Set, 🎉 Serenata...">
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'Agregar separador',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#189d98',
+      didOpen: () => {
+        const input = document.getElementById('swal-section-input') as HTMLInputElement | null;
+        document.querySelectorAll('.swal-section-chip').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (input) {
+              input.value = btn.getAttribute('data-preset') || '';
+              input.focus();
+            }
+          });
+        });
+      },
+      preConfirm: () => {
+        const input = document.getElementById('swal-section-input') as HTMLInputElement | null;
+        const val = (input?.value || '').trim();
+        if (!val) {
+          Swal.showValidationMessage('Escribe un nombre para el separador');
+          return false;
+        }
+        return val;
+      }
+    });
+
+    if (!isConfirmed || !title) return;
+
+    const updated: PlaylistSongItem[] = [
+      ...this.currentItems,
+      {
+        itemType: 'section',
+        sectionId: `sec-${Date.now()}`,
+        songId: '',
+        order: this.currentItems.length + 1,
+        title
+      }
+    ];
+    await this.persistSelectedItems(updated, `Separador "${title}" agregado`);
+  }
+
+  async editSectionSeparator(index: number, event?: Event) {
+    if (event) event.stopPropagation();
+    if (!this.isAdmin) return;
+    const item = this.currentItems[index];
+    if (!item || !this.isSection(item)) return;
+
+    const { value: title, isConfirmed } = await Swal.fire({
+      title: 'Editar separador',
+      input: 'text',
+      inputValue: item.title || '',
+      showCancelButton: true,
+      confirmButtonText: 'Guardar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#189d98',
+      inputValidator: v => (!v || !v.trim() ? 'Escribe un título' : null)
+    });
+
+    if (isConfirmed && title) {
+      const updated = this.currentItems.map((it, idx) =>
+        idx === index ? { ...it, title: title.trim() } : it
+      );
+      await this.persistSelectedItems(updated, 'Separador actualizado');
+    }
+  }
+
+  async removeItemFromPlaylist(index: number, event?: Event) {
     if (event) event.stopPropagation();
     if (!this.isAdmin || this.isSaving) return;
-    if (index < 0 || index >= this.currentSongs.length) return;
-    const updated = this.currentSongs.filter((_, idx) => idx !== index);
-    await this.persistSelectedSongs(updated, 'Canción quitada de la playlist');
+    if (index < 0 || index >= this.currentItems.length) return;
+    const wasSection = this.isSection(this.currentItems[index]);
+    const updated = this.currentItems.filter((_, idx) => idx !== index);
+    await this.persistSelectedItems(updated, wasSection ? 'Separador eliminado' : 'Canción quitada de la playlist');
   }
 
   async clearCurrentPlaylistSongs() {
-    if (!this.isAdmin || this.currentSongs.length === 0) return;
+    if (!this.isAdmin || this.currentItems.length === 0) return;
     const confirm = await Swal.fire({
-      title: '¿Vaciar las canciones?',
-      text: `Se quitarán las ${this.currentSongs.length} canciones de "${this.selectedPlaylist?.name}".`,
+      title: '¿Vaciar toda la playlist?',
+      text: `Se quitarán todos los elementos de "${this.selectedPlaylist?.name}".`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonText: 'Sí, vaciar',
@@ -590,33 +1100,81 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       confirmButtonColor: '#dc2626'
     });
     if (confirm.isConfirmed) {
-      await this.persistSelectedSongs([], 'Playlist vaciada');
+      await this.persistSelectedItems([], 'Playlist vaciada');
     }
   }
 
-  async editSongNote(index: number, event?: Event) {
+  async editSongMusicalCues(index: number, event?: Event) {
     if (event) event.stopPropagation();
     if (!this.isAdmin) return;
-    const item = this.currentSongs[index];
-    if (!item) return;
+    const item = this.currentItems[index];
+    if (!item || this.isSection(item)) return;
 
-    const { value: noteText, isConfirmed } = await Swal.fire({
-      title: `Nota para "${this.getSongById(item.songId)?.title || item.title}"`,
-      input: 'text',
-      inputValue: item.note || '',
-      inputPlaceholder: 'Ej: Entrada, Tono en Sol, Solo violín, 2 vueltas...',
+    const title = this.getSongById(item.songId)?.title || item.title;
+    const esc = (v?: string) => (v || '').replace(/"/g, '&quot;');
+
+    const { value: formValues, isConfirmed } = await Swal.fire({
+      title: `🎼 Indicaciones · ${title}`,
+      html: `
+        <div style="text-align:left;display:flex;flex-direction:column;gap:10px;margin-top:6px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">🎼 Tono</label>
+              <input id="cue-key" class="swal2-input" style="margin:0;width:100%;font-size:14px;" value="${esc(item.musicalKey)}" placeholder="Ej: Sol, La menor, Re">
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">🎸 Capo</label>
+              <input id="cue-capo" class="swal2-input" style="margin:0;width:100%;font-size:14px;" value="${esc(item.capo)}" placeholder="Ej: Capo 2, Sin capo">
+            </div>
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">🎤 Solista / Quién entra</label>
+            <input id="cue-lead" class="swal2-input" style="margin:0;width:100%;font-size:14px;" value="${esc(item.lead)}" placeholder="Ej: Inicia bandurria / Solista: Luis">
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">📝 Nota adicional</label>
+            <input id="cue-note" class="swal2-input" style="margin:0;width:100%;font-size:14px;" value="${esc(item.note)}" placeholder="Ej: 2 vueltas al coro, terminar suave...">
+          </div>
+        </div>
+      `,
+      focusConfirm: false,
       showCancelButton: true,
-      confirmButtonText: 'Guardar nota',
+      confirmButtonText: 'Guardar indicaciones',
       cancelButtonText: 'Cancelar',
-      confirmButtonColor: '#189d98'
+      confirmButtonColor: '#189d98',
+      preConfirm: () => {
+        const keyEl = document.getElementById('cue-key') as HTMLInputElement | null;
+        const capoEl = document.getElementById('cue-capo') as HTMLInputElement | null;
+        const leadEl = document.getElementById('cue-lead') as HTMLInputElement | null;
+        const noteEl = document.getElementById('cue-note') as HTMLInputElement | null;
+        return {
+          musicalKey: (keyEl?.value || '').trim(),
+          capo: (capoEl?.value || '').trim(),
+          lead: (leadEl?.value || '').trim(),
+          note: (noteEl?.value || '').trim()
+        };
+      }
     });
 
-    if (isConfirmed) {
-      const updated = this.currentSongs.map((s, idx) =>
-        idx === index ? { ...s, note: (noteText || '').trim() } : s
+    if (isConfirmed && formValues) {
+      const updated = this.currentItems.map((s, idx) =>
+        idx === index
+          ? {
+              ...s,
+              musicalKey: formValues.musicalKey,
+              capo: formValues.capo,
+              lead: formValues.lead,
+              note: formValues.note
+            }
+          : s
       );
-      await this.persistSelectedSongs(updated, 'Nota actualizada');
+      await this.persistSelectedItems(updated, 'Indicaciones guardadas');
     }
+  }
+
+  hasMusicalCues(item?: PlaylistSongItem | null): boolean {
+    if (!item) return false;
+    return !!(item.musicalKey || item.capo || item.lead || item.note);
   }
 
   // =========================================================
@@ -627,12 +1185,12 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (event) event.stopPropagation();
     if (!this.isAdmin || this.isSaving) return;
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= this.currentSongs.length) return;
+    if (targetIndex < 0 || targetIndex >= this.currentItems.length) return;
 
-    const updated = [...this.currentSongs];
+    const updated = [...this.currentItems];
     const [moved] = updated.splice(index, 1);
     updated.splice(targetIndex, 0, moved);
-    await this.persistSelectedSongs(updated);
+    await this.persistSelectedItems(updated);
   }
 
   onDragStart(event: DragEvent, index: number) {
@@ -675,7 +1233,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
     if (fromIndex === null || fromIndex === targetIndex) return;
 
-    const updated = [...this.currentSongs];
+    const updated = [...this.currentItems];
     const [moved] = updated.splice(fromIndex, 1);
 
     let insertIndex = targetIndex;
@@ -688,7 +1246,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     insertIndex = Math.max(0, Math.min(updated.length, insertIndex));
     updated.splice(insertIndex, 0, moved);
 
-    await this.persistSelectedSongs(updated, 'Orden guardado');
+    await this.persistSelectedItems(updated, 'Orden guardado');
   }
 
   onDragEnd() {
@@ -702,25 +1260,35 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   }
 
   // =========================================================
-  // COPIAR PARA WHATSAPP Y VISOR DE LETRA (MODO PRESENTACIÓN)
+  // COPIAR PARA WHATSAPP
   // =========================================================
 
   async copyPlaylistToClipboard(playlist?: EventPlaylist, event?: Event) {
     if (event) event.stopPropagation();
     const target = playlist || this.selectedPlaylist;
-    if (!target || !target.songs || target.songs.length === 0) {
+    if (!target || !target.songs || this.getPlaylistSongCount(target) === 0) {
       Swal.fire('Playlist vacía', 'Aún no hay canciones en esta playlist.', 'info');
       return;
     }
 
-    const lines = target.songs.map((item, idx) => {
+    let songCounter = 0;
+    const lines = target.songs.map(item => {
+      if (this.isSection(item)) {
+        return `\n— *${item.title}* —`;
+      }
+      songCounter++;
       const liveSong = this.getSongById(item.songId);
       const title = liveSong?.title || item.title;
       const numTag = liveSong?.generalOrderNumber
         ? ` [Gral #${liveSong.generalOrderNumber}]`
         : (liveSong?.orderNumber ? ` [#${liveSong.orderNumber}]` : '');
-      const noteTag = item.note ? ` — ${item.note}` : '';
-      return `${idx + 1}. ${title}${numTag}${noteTag}`;
+      const cues: string[] = [];
+      if (item.musicalKey) cues.push(`Tono: ${item.musicalKey}`);
+      if (item.capo) cues.push(item.capo);
+      if (item.lead) cues.push(item.lead);
+      if (item.note) cues.push(item.note);
+      const cueTag = cues.length > 0 ? ` (${cues.join(' · ')})` : '';
+      return `${songCounter}. ${title}${numTag}${cueTag}`;
     });
 
     let header = `🎵 *Playlist: ${target.name}*`;
@@ -730,27 +1298,89 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     if (target.eventDate) {
       header += `\n📅 Fecha: ${target.eventDate}`;
     }
-    header += `\n🎶 Total: ${target.songs.length} canciones\n\n`;
+    header += `\n🎶 Total: ${this.getPlaylistSongCount(target)} canciones\n\n`;
 
     try {
-      await navigator.clipboard.writeText(header + lines.join('\n'));
+      await navigator.clipboard.writeText(header + lines.join('\n').trim());
       this.showToast('Playlist copiada para WhatsApp');
-    } catch (err) {
+    } catch {
       Swal.fire('Error', 'No se pudo copiar la playlist al portapapeles.', 'error');
     }
   }
 
-  openSongLyrics(index: number) {
-    if (index < 0 || index >= this.currentSongs.length) return;
+  // =========================================================
+  // VISOR DE LETRA, PANTALLA COMPLETA, MODO NOCHE, AUTO-SCROLL, SWIPE
+  // =========================================================
+
+  openSongLyrics(index: number, preserveFullscreen = false) {
+    if (index < 0 || index >= this.currentItems.length) return;
+    if (this.isSection(this.currentItems[index])) return;
+
+    this.stopAutoScroll();
     this.viewingSongIndex = index;
-    this.isLyricsFullscreen = false;
+    if (!preserveFullscreen) {
+      this.isLyricsFullscreen = false;
+    }
     document.body.style.overflow = 'hidden';
+    this.resetLyricsScrollPosition();
+
+    if (this.isLeadingLive) {
+      this.broadcastLiveIndex(index);
+    }
+  }
+
+  private switchToSongPreservingView(index: number) {
+    this.stopAutoScroll();
+    this.viewingSongIndex = index;
+    document.body.style.overflow = 'hidden';
+    this.resetLyricsScrollPosition();
+    const item = this.currentItems[index];
+    const songTitle = this.getSongById(item?.songId || '')?.title || item?.title || '';
+    this.flashSwipeBanner(`${this.getCurrentPlayablePosition()}/${this.getTotalPlayableCount()} · ${songTitle}`);
   }
 
   closeSongLyrics() {
+    this.stopAutoScroll();
     this.exitLyricsFullscreen();
     this.viewingSongIndex = null;
     document.body.style.overflow = 'auto';
+  }
+
+  goToPrevSong() {
+    if (this.viewingSongIndex === null) return;
+    const playable = this.getPlayableSongIndices();
+    const pos = playable.indexOf(this.viewingSongIndex);
+    if (pos > 0) {
+      const prevIdx = playable[pos - 1];
+      this.switchToSongPreservingView(prevIdx);
+      if (this.isLeadingLive) {
+        this.broadcastLiveIndex(prevIdx);
+      }
+    }
+  }
+
+  goToNextSong() {
+    if (this.viewingSongIndex === null) return;
+    const playable = this.getPlayableSongIndices();
+    const pos = playable.indexOf(this.viewingSongIndex);
+    if (pos >= 0 && pos < playable.length - 1) {
+      const nextIdx = playable[pos + 1];
+      this.switchToSongPreservingView(nextIdx);
+      if (this.isLeadingLive) {
+        this.broadcastLiveIndex(nextIdx);
+      }
+    }
+  }
+
+  toggleNightMode(event?: Event) {
+    if (event) event.stopPropagation();
+    this.isNightMode = !this.isNightMode;
+    try {
+      localStorage.setItem(this.NIGHT_MODE_KEY, String(this.isNightMode));
+    } catch {}
+    if (this.isLyricsFullscreen) {
+      this.scheduleHudHide();
+    }
   }
 
   toggleLyricsFullscreen() {
@@ -758,7 +1388,8 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       this.exitLyricsFullscreen();
     } else {
       this.isLyricsFullscreen = true;
-      this.requestWakeLock();
+      this.showFullscreenHud = false;
+      this.wakeLockService.enable();
       try {
         const docEl: any = document.documentElement;
         if (docEl.requestFullscreen) {
@@ -774,7 +1405,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
 
   exitLyricsFullscreen() {
     this.isLyricsFullscreen = false;
-    this.releaseWakeLock();
+    this.showFullscreenHud = false;
+    this.stopAutoScroll();
+    this.wakeLockService.disable();
     try {
       const doc: any = document;
       if (doc.fullscreenElement && doc.exitFullscreen) {
@@ -782,35 +1415,224 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
       } else if (doc.webkitFullscreenElement && doc.webkitExitFullscreen) {
         doc.webkitExitFullscreen();
       }
-    } catch {
-      // Ignorar si no estaba en fullscreen nativo
+    } catch {}
+  }
+
+  // Auto-scroll (Teleprompter)
+  toggleAutoScroll(event?: Event) {
+    if (event) event.stopPropagation();
+    if (this.isAutoScrolling) {
+      this.stopAutoScroll();
+    } else {
+      this.autoScrollSpeed = 'super-slow';
+      this.startAutoScroll();
+    }
+    if (this.isLyricsFullscreen) {
+      this.scheduleHudHide();
     }
   }
 
-  private async requestWakeLock() {
-    try {
-      const nav: any = navigator;
-      if (nav?.wakeLock?.request) {
-        this.wakeLockSentinel = await nav.wakeLock.request('screen');
+  setAutoScrollSpeed(speed: 'super-slow' | 'slow' | 'medium' | 'fast', event?: Event) {
+    if (event) event.stopPropagation();
+    this.autoScrollSpeed = speed;
+    if (this.isLyricsFullscreen) {
+      this.scheduleHudHide();
+    }
+  }
+
+  cycleAutoScrollSpeed(event?: Event) {
+    if (event) event.stopPropagation();
+    const order: ('super-slow' | 'slow' | 'medium' | 'fast')[] = ['super-slow', 'slow', 'medium', 'fast'];
+    const nextIdx = (order.indexOf(this.autoScrollSpeed) + 1) % order.length;
+    this.autoScrollSpeed = order[nextIdx];
+    if (this.isLyricsFullscreen) {
+      this.scheduleHudHide();
+    }
+  }
+
+  getAutoScrollSpeedLabel(): string {
+    switch (this.autoScrollSpeed) {
+      case 'super-slow': return 'Súper lento';
+      case 'slow': return 'Lento';
+      case 'fast': return 'Rápido';
+      default: return 'Normal';
+    }
+  }
+
+  private startAutoScroll() {
+    if (this.isAutoScrolling) return;
+    this.isAutoScrolling = true;
+    this.lastScrollFrameTime = performance.now();
+    this.scrollSubpixelAcc = 0;
+
+    const step = (now: number) => {
+      if (!this.isAutoScrolling) return;
+      const el = this.lyricsScrollContainer?.nativeElement;
+      if (el) {
+        const dtSec = Math.min((now - this.lastScrollFrameTime) / 1000, 0.1);
+        this.lastScrollFrameTime = now;
+
+        const maxScroll = el.scrollHeight - el.clientHeight;
+        if (el.scrollTop >= maxScroll - 1) {
+          this.stopAutoScroll();
+          return;
+        }
+
+        this.scrollSubpixelAcc += this.speedPxPerSec[this.autoScrollSpeed] * dtSec;
+        if (this.scrollSubpixelAcc >= 1) {
+          const wholePx = Math.floor(this.scrollSubpixelAcc);
+          el.scrollTop += wholePx;
+          this.scrollSubpixelAcc -= wholePx;
+        }
       }
-    } catch {
-      // No soportado o rechazado por el navegador
+      this.autoScrollRafId = requestAnimationFrame(step);
+    };
+
+    this.autoScrollRafId = requestAnimationFrame(step);
+  }
+
+  stopAutoScroll() {
+    this.isAutoScrolling = false;
+    if (this.autoScrollRafId !== null) {
+      cancelAnimationFrame(this.autoScrollRafId);
+      this.autoScrollRafId = null;
     }
   }
 
-  private releaseWakeLock() {
-    try {
-      if (this.wakeLockSentinel) {
-        this.wakeLockSentinel.release().catch(() => {});
-        this.wakeLockSentinel = null;
+  private resetLyricsScrollPosition() {
+    setTimeout(() => {
+      const el = this.lyricsScrollContainer?.nativeElement;
+      if (el) {
+        el.scrollTop = 0;
       }
-    } catch {
-      this.wakeLockSentinel = null;
+    }, 0);
+  }
+
+  // Gestos táctiles: Swipe izquierda/derecha y tap para HUD discreto en pantalla completa
+  onLyricsTouchStart(event: TouchEvent) {
+    if (event.touches.length !== 1) return;
+    this.touchStartX = event.touches[0].clientX;
+    this.touchStartY = event.touches[0].clientY;
+    this.touchStartTime = Date.now();
+  }
+
+  onLyricsTouchEnd(event: TouchEvent) {
+    if (!event.changedTouches || event.changedTouches.length !== 1) return;
+    const dx = event.changedTouches[0].clientX - this.touchStartX;
+    const dy = event.changedTouches[0].clientY - this.touchStartY;
+    const dt = Date.now() - this.touchStartTime;
+
+    // Swipe horizontal claro -> cambiar de canción
+    if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.4 && dt < 700) {
+      if (dx < 0 && this.hasNextSong()) {
+        this.goToNextSong();
+      } else if (dx > 0 && this.hasPrevSong()) {
+        this.goToPrevSong();
+      }
+      return;
     }
   }
 
-  ngOnDestroy() {
-    this.releaseWakeLock();
+  onFullscreenAreaClick() {
+    if (!this.isLyricsFullscreen) return;
+    this.showFullscreenHud = !this.showFullscreenHud;
+    if (this.showFullscreenHud) {
+      this.scheduleHudHide();
+    } else if (this.hudHideTimer) {
+      clearTimeout(this.hudHideTimer);
+    }
+  }
+
+  private scheduleHudHide() {
+    if (this.hudHideTimer) clearTimeout(this.hudHideTimer);
+    this.hudHideTimer = setTimeout(() => {
+      this.showFullscreenHud = false;
+    }, 4000);
+  }
+
+  private flashSwipeBanner(text: string) {
+    this.swipeBannerText = text;
+    if (this.swipeBannerTimer) clearTimeout(this.swipeBannerTimer);
+    this.swipeBannerTimer = setTimeout(() => {
+      this.swipeBannerText = '';
+    }, 1500);
+  }
+
+  private clearTimers() {
+    if (this.hudHideTimer) clearTimeout(this.hudHideTimer);
+    if (this.swipeBannerTimer) clearTimeout(this.swipeBannerTimer);
+  }
+
+  // =========================================================
+  // RESALTADO AUTOMÁTICO DE CORO, BIS Y ACORDES
+  // =========================================================
+
+  getParsedLyricsLines(): ParsedLyricLine[] {
+    const raw = this.getViewingSong()?.structure || 'No hay letra registrada para esta canción.';
+    if (raw === this.cachedLyricsSource) {
+      return this.cachedParsedLines;
+    }
+
+    const lines = String(raw).split(/\r?\n/);
+    this.cachedLyricsSource = raw;
+    this.cachedParsedLines = lines.map(line => this.classifyLyricLine(line));
+    return this.cachedParsedLines;
+  }
+
+  private classifyLyricLine(line: string): ParsedLyricLine {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      return { text: '', kind: 'blank' };
+    }
+
+    // Etiquetas de sección: (Coro), Coro, [Coro], (Estrofa), (Intro), (Puente), (Instrumentación), (Porra)
+    if (
+      /^[\(\[]?\s*(coro|estrofa(\s*\d+)?|intro(ducción)?|puente|final|instrumentaci[oó]n|intermedio|porra|pre-?coro|verso(\s*\d+)?|canta|solo)\s*[\)\]]?:?$/i.test(
+        trimmed
+      )
+    ) {
+      return { text: trimmed, kind: 'section' };
+    }
+
+    // Líneas de acordes (ej. "SOL  Mim", "DO  RE", "Am Dm G7", "C  F  G", "La  Mi7  Re")
+    if (this.isChordLine(trimmed)) {
+      return { text: line, kind: 'chords' };
+    }
+
+    // Líneas con indicación de repetición como (Bis), (X2), (2x), (2), (3)
+    if (/\((bis|x\d+|\d+x|\d+)\)/i.test(trimmed)) {
+      return { text: line, kind: 'repeat' };
+    }
+
+    return { text: line, kind: 'lyric' };
+  }
+
+  private isChordLine(trimmed: string): boolean {
+    const tokens = trimmed.split(/[\s,–—-]+/).filter(Boolean);
+    if (tokens.length === 0 || tokens.length > 14) return false;
+
+    const chordRegex =
+      /^([A-G](#|b)?(m|maj|min|dim|aug|sus|add)?\d*((\/[A-G](#|b)?))?|(DO|RE|MI|FA|SOL|LA|SI|Do|Re|Mi|Fa|Sol|La|Si)(#|b)?(m|M|maj|min|dim|aug|sus)?\d*(\/(DO|RE|MI|FA|SOL|LA|SI|Do|Re|Mi|Fa|Sol|La|Si)(#|b)?)?)$/;
+
+    if (!tokens.every(t => chordRegex.test(t))) {
+      return false;
+    }
+
+    // Evitar falsos positivos con palabras cortas comunes en español ("La", "Mi", "Si", "Sol")
+    const plainSpanishWords = new Set(['la', 'mi', 'si', 'fa', 're', 'do', 'sol']);
+    const hasExplicitChordSignal = tokens.some(
+      t =>
+        /[#b0-9\/]/.test(t) ||
+        /^[A-G](m|maj|min|dim|aug|sus)?/.test(t) ||
+        /^(DO|RE|MI|FA|SOL|LA|SI)$/.test(t) ||
+        /^(Do|Re|Mi|Fa|Sol|La|Si)m/.test(t)
+    );
+
+    if (tokens.length === 1) {
+      return hasExplicitChordSignal && !plainSpanishWords.has(tokens[0].toLowerCase());
+    }
+
+    return hasExplicitChordSignal;
   }
 
   getEffectiveLyricsFontSize(): number {
@@ -824,51 +1646,59 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     }
   }
 
+  @HostListener('document:keydown.arrowright')
+  onArrowRightKey() {
+    if (this.viewingSongIndex !== null && this.hasNextSong()) {
+      this.goToNextSong();
+    }
+  }
+
+  @HostListener('document:keydown.arrowleft')
+  onArrowLeftKey() {
+    if (this.viewingSongIndex !== null && this.hasPrevSong()) {
+      this.goToPrevSong();
+    }
+  }
+
   @HostListener('document:fullscreenchange')
   @HostListener('document:webkitfullscreenchange')
   onFullscreenChange() {
     const doc: any = document;
     if (!doc.fullscreenElement && !doc.webkitFullscreenElement && this.isLyricsFullscreen) {
       this.isLyricsFullscreen = false;
-    }
-  }
-
-  goToPrevSong() {
-    if (this.viewingSongIndex !== null && this.viewingSongIndex > 0) {
-      this.viewingSongIndex--;
-    }
-  }
-
-  goToNextSong() {
-    if (this.viewingSongIndex !== null && this.viewingSongIndex < this.currentSongs.length - 1) {
-      this.viewingSongIndex++;
+      this.showFullscreenHud = false;
+      this.stopAutoScroll();
+      this.wakeLockService.disable();
     }
   }
 
   getViewingItem(): PlaylistSongItem | null {
     if (this.viewingSongIndex === null) return null;
-    return this.currentSongs[this.viewingSongIndex] || null;
+    return this.currentItems[this.viewingSongIndex] || null;
   }
 
   getViewingSong(): any | null {
     const item = this.getViewingItem();
-    if (!item) return null;
+    if (!item || this.isSection(item)) return null;
     return this.getSongById(item.songId);
   }
 
-  zoomLyricsIn() {
+  zoomLyricsIn(event?: Event) {
+    if (event) event.stopPropagation();
     if (this.lyricsFontSize < this.maxLyricsFontSize) {
       this.lyricsFontSize += 2;
     }
   }
 
-  zoomLyricsOut() {
+  zoomLyricsOut(event?: Event) {
+    if (event) event.stopPropagation();
     if (this.lyricsFontSize > this.minLyricsFontSize) {
       this.lyricsFontSize -= 2;
     }
   }
 
-  resetLyricsZoom() {
+  resetLyricsZoom(event?: Event) {
+    if (event) event.stopPropagation();
     this.lyricsFontSize = 18;
   }
 

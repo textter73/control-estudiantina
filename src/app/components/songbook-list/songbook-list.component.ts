@@ -1,6 +1,7 @@
 import { Component, OnInit, HostListener, OnDestroy } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { SongbookService } from '../../services/songbook.service';
+import { WakeLockService } from '../../services/wake-lock.service';
 import { AuthService } from '../../services/auth.service';
 import { RoleService } from '../../services/role.service';
 import Swal from 'sweetalert2';
@@ -59,7 +60,6 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   minFontSize = 14;
   maxFontSize = 36;
   isLyricsFullscreen = false;
-  private wakeLockSentinel: any = null;
 
   // Variables para protección móvil
   private touchStartTime = 0;
@@ -74,7 +74,8 @@ export class SongbookListComponent implements OnInit, OnDestroy {
     private songbookService: SongbookService,
     private authService: AuthService,
     private sanitizer: DomSanitizer,
-    private roleService: RoleService
+    private roleService: RoleService,
+    private wakeLockService: WakeLockService
   ) { }
 
   ngOnInit() {
@@ -136,7 +137,7 @@ export class SongbookListComponent implements OnInit, OnDestroy {
     } else {
       this.isLyricsFullscreen = true;
       document.body.style.overflow = 'hidden';
-      this.requestWakeLock();
+      this.wakeLockService.enable();
       try {
         const docEl: any = document.documentElement;
         if (docEl.requestFullscreen) {
@@ -153,7 +154,7 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   exitLyricsFullscreen() {
     if (!this.isLyricsFullscreen) return;
     this.isLyricsFullscreen = false;
-    this.releaseWakeLock();
+    this.wakeLockService.disable();
     document.body.style.overflow = 'auto';
     try {
       const doc: any = document;
@@ -164,28 +165,6 @@ export class SongbookListComponent implements OnInit, OnDestroy {
       }
     } catch {
       // Ignorar si no estaba en fullscreen nativo
-    }
-  }
-
-  private async requestWakeLock() {
-    try {
-      const nav: any = navigator;
-      if (nav?.wakeLock?.request) {
-        this.wakeLockSentinel = await nav.wakeLock.request('screen');
-      }
-    } catch {
-      // No soportado o rechazado
-    }
-  }
-
-  private releaseWakeLock() {
-    try {
-      if (this.wakeLockSentinel) {
-        this.wakeLockSentinel.release().catch(() => {});
-        this.wakeLockSentinel = null;
-      }
-    } catch {
-      this.wakeLockSentinel = null;
     }
   }
 
@@ -206,6 +185,7 @@ export class SongbookListComponent implements OnInit, OnDestroy {
     const doc: any = document;
     if (!doc.fullscreenElement && !doc.webkitFullscreenElement && this.isLyricsFullscreen) {
       this.isLyricsFullscreen = false;
+      this.wakeLockService.disable();
       document.body.style.overflow = 'auto';
     }
   }

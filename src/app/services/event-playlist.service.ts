@@ -3,11 +3,24 @@ import { AngularFirestore } from '@angular/fire/compat/firestore';
 import { Observable } from 'rxjs';
 
 export interface PlaylistSongItem {
+  itemType?: 'song' | 'section';
+  sectionId?: string;
   songId: string;
   order: number;
   title: string;
   category?: string;
   note?: string;
+  musicalKey?: string;
+  capo?: string;
+  lead?: string;
+}
+
+export interface PlaylistLiveSession {
+  active: boolean;
+  currentIndex: number;
+  leaderName?: string;
+  leaderUid?: string;
+  updatedAt?: any;
 }
 
 export interface EventPlaylist {
@@ -18,6 +31,7 @@ export interface EventPlaylist {
   eventTitle?: string | null;
   eventDate?: string | null;
   songs: PlaylistSongItem[];
+  liveSession?: PlaylistLiveSession | null;
   createdAt?: any;
   updatedAt?: any;
   createdBy?: string;

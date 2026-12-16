@@ -32,6 +32,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   @ViewChild('lyricsScrollContainer') lyricsScrollContainer?: ElementRef<HTMLDivElement>;
 
   private readonly NIGHT_MODE_KEY = 'estudiantina_lyrics_night_mode';
+  private readonly FONT_SIZE_KEY = 'estudiantina_lyrics_font_size';
   private readonly OFFLINE_CACHE_KEY = 'estudiantina_offline_playlists_v1';
 
   user: any = null;
@@ -82,8 +83,8 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   isLyricsFullscreen = false;
   isNightMode = false;
   lyricsFontSize = 18;
-  readonly minLyricsFontSize = 14;
-  readonly maxLyricsFontSize = 36;
+  readonly minLyricsFontSize = 10;
+  readonly maxLyricsFontSize = 44;
 
   // Auto-scroll (Teleprompter)
   isAutoScrolling = false;
@@ -171,6 +172,10 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.pendingEventIdParam = this.route.snapshot.queryParams['eventId'] || null;
     this.isNightMode = localStorage.getItem(this.NIGHT_MODE_KEY) === 'true';
+    const savedSize = Number(localStorage.getItem(this.FONT_SIZE_KEY));
+    if (!isNaN(savedSize) && savedSize >= this.minLyricsFontSize && savedSize <= this.maxLyricsFontSize) {
+      this.lyricsFontSize = savedSize;
+    }
     this.loadOfflineCacheFromStorage();
 
     window.addEventListener('online', this.onOnlineBound);
@@ -813,12 +818,9 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
     const live = playlist.liveSession;
     if (!live || !live.active) return;
 
-    // 1. Sincronizar Modo Noche y tamaño de letra
+    // 1. Sincronizar Modo Noche (el tamaño de letra queda a control personal de cada celular)
     if (typeof live.isNightMode === 'boolean' && live.isNightMode !== this.isNightMode) {
       this.isNightMode = live.isNightMode;
-    }
-    if (typeof live.fontSize === 'number' && !isNaN(live.fontSize)) {
-      this.lyricsFontSize = Math.max(this.minLyricsFontSize, Math.min(this.maxLyricsFontSize, live.fontSize));
     }
 
     // 1b. Mostrar señal / mensaje rápido en vivo del director si es nuevo y reciente (< 15s)
@@ -1919,7 +1921,7 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   }
 
   getEffectiveLyricsFontSize(): number {
-    return this.isLyricsFullscreen ? Math.max(this.lyricsFontSize, 22) : this.lyricsFontSize;
+    return this.lyricsFontSize;
   }
 
   @HostListener('document:keydown.escape')
@@ -1972,23 +1974,32 @@ export class EventPlaylistsComponent implements OnInit, OnDestroy {
   zoomLyricsIn(event?: Event) {
     if (event) event.stopPropagation();
     if (this.lyricsFontSize < this.maxLyricsFontSize) {
-      this.lyricsFontSize += 2;
-      if (this.isLeadingLive) this.broadcastLiveState();
+      this.lyricsFontSize = Math.min(this.maxLyricsFontSize, this.lyricsFontSize + 2);
+      this.saveFontSizePreference();
+      if (this.isLyricsFullscreen) this.scheduleHudHide();
     }
   }
 
   zoomLyricsOut(event?: Event) {
     if (event) event.stopPropagation();
     if (this.lyricsFontSize > this.minLyricsFontSize) {
-      this.lyricsFontSize -= 2;
-      if (this.isLeadingLive) this.broadcastLiveState();
+      this.lyricsFontSize = Math.max(this.minLyricsFontSize, this.lyricsFontSize - 2);
+      this.saveFontSizePreference();
+      if (this.isLyricsFullscreen) this.scheduleHudHide();
     }
   }
 
   resetLyricsZoom(event?: Event) {
     if (event) event.stopPropagation();
     this.lyricsFontSize = 18;
-    if (this.isLeadingLive) this.broadcastLiveState();
+    this.saveFontSizePreference();
+    if (this.isLyricsFullscreen) this.scheduleHudHide();
+  }
+
+  private saveFontSizePreference() {
+    try {
+      localStorage.setItem(this.FONT_SIZE_KEY, String(this.lyricsFontSize));
+    } catch {}
   }
 
   openLinkedEvent(eventId?: string | null, event?: Event) {

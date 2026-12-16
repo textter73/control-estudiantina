@@ -424,8 +424,8 @@
                 <button class="song-zoom-btn" (click)="zoomOut()" [disabled]="fontSize <= minFontSize" title="Reducir tamaño (A-)">
                   A-
                 </button>
-                <button class="song-zoom-btn reset" (click)="resetZoom()" title="Tamaño normal (A)">
-                  A
+                <button class="song-zoom-btn reset" (click)="resetZoom()" title="Tamaño normal (18px)">
+                  {{ fontSize }}px
                 </button>
                 <button class="song-zoom-btn" (click)="zoomIn()" [disabled]="fontSize >= maxFontSize" title="Aumentar tamaño (A+)">
                   A+
@@ -797,10 +797,20 @@
           ✕
         </button>
 
-        <div class="song-fs-body protected-content">
+        <div class="song-fs-body protected-content" (click)="onFullscreenLyricsTap()">
           <div class="song-fs-block">
             <pre class="song-fs-pre no-select protected-text" [style.font-size.px]="getFullscreenFontSize()">{{ selectedSong.structure || 'No hay letra disponible para esta canción.' }}</pre>
           </div>
+        </div>
+
+        <!-- HUD discreto de tamaño al tocar la pantalla en fullscreen -->
+        <div
+          class="song-fs-tap-hud"
+          *ngIf="showFullscreenHud"
+          (click)="$event.stopPropagation()">
+          <button type="button" class="song-fs-hud-btn" [disabled]="fontSize <= minFontSize" (click)="zoomOut()">A-</button>
+          <button type="button" class="song-fs-hud-btn" (click)="resetZoom()">{{ fontSize }}px</button>
+          <button type="button" class="song-fs-hud-btn" [disabled]="fontSize >= maxFontSize" (click)="zoomIn()">A+</button>
         </div>
       </div>
       </main>

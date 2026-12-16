@@ -56,10 +56,13 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   isReorderingSongs = false;
 
   // Variables para zoom de texto y pantalla completa
+  private readonly FONT_SIZE_KEY = 'estudiantina_lyrics_font_size';
   fontSize = 18; // Tamaño base en píxeles
-  minFontSize = 14;
-  maxFontSize = 36;
+  minFontSize = 10;
+  maxFontSize = 44;
   isLyricsFullscreen = false;
+  showFullscreenHud = false;
+  private fsHudTimer: any = null;
 
   // Variables para protección móvil
   private touchStartTime = 0;
@@ -79,6 +82,11 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   ) { }
 
   ngOnInit() {
+    const savedSize = Number(localStorage.getItem(this.FONT_SIZE_KEY));
+    if (!isNaN(savedSize) && savedSize >= this.minFontSize && savedSize <= this.maxFontSize) {
+      this.fontSize = savedSize;
+    }
+
     // Cargar usuarios activos para control de aprendizaje
     this.loadActiveUsers();
 
@@ -136,6 +144,7 @@ export class SongbookListComponent implements OnInit, OnDestroy {
       this.exitLyricsFullscreen();
     } else {
       this.isLyricsFullscreen = true;
+      this.showFullscreenHud = false;
       document.body.style.overflow = 'hidden';
       this.wakeLockService.enable();
       try {
@@ -154,6 +163,11 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   exitLyricsFullscreen() {
     if (!this.isLyricsFullscreen) return;
     this.isLyricsFullscreen = false;
+    this.showFullscreenHud = false;
+    if (this.fsHudTimer) {
+      clearTimeout(this.fsHudTimer);
+      this.fsHudTimer = null;
+    }
     this.wakeLockService.disable();
     document.body.style.overflow = 'auto';
     try {
@@ -168,8 +182,25 @@ export class SongbookListComponent implements OnInit, OnDestroy {
     }
   }
 
+  onFullscreenLyricsTap() {
+    if (!this.isLyricsFullscreen) return;
+    this.showFullscreenHud = !this.showFullscreenHud;
+    if (this.showFullscreenHud) {
+      this.scheduleFsHudHide();
+    } else if (this.fsHudTimer) {
+      clearTimeout(this.fsHudTimer);
+    }
+  }
+
+  private scheduleFsHudHide() {
+    if (this.fsHudTimer) clearTimeout(this.fsHudTimer);
+    this.fsHudTimer = setTimeout(() => {
+      this.showFullscreenHud = false;
+    }, 4000);
+  }
+
   getFullscreenFontSize(): number {
-    return Math.max(this.fontSize, 22);
+    return this.fontSize;
   }
 
   @HostListener('document:keydown.escape')
@@ -1343,21 +1374,30 @@ export class SongbookListComponent implements OnInit, OnDestroy {
   // Métodos para control de zoom de texto
   zoomIn() {
     if (this.fontSize < this.maxFontSize) {
-      this.fontSize += 2;
-      console.log('Zoom in - Font size:', this.fontSize);
+      this.fontSize = Math.min(this.maxFontSize, this.fontSize + 2);
+      this.saveFontSizePreference();
+      if (this.isLyricsFullscreen) this.scheduleFsHudHide();
     }
   }
 
   zoomOut() {
     if (this.fontSize > this.minFontSize) {
-      this.fontSize -= 2;
-      console.log('Zoom out - Font size:', this.fontSize);
+      this.fontSize = Math.max(this.minFontSize, this.fontSize - 2);
+      this.saveFontSizePreference();
+      if (this.isLyricsFullscreen) this.scheduleFsHudHide();
     }
   }
 
   resetZoom() {
     this.fontSize = 18;
-    console.log('Reset zoom - Font size:', this.fontSize);
+    this.saveFontSizePreference();
+    if (this.isLyricsFullscreen) this.scheduleFsHudHide();
+  }
+
+  private saveFontSizePreference() {
+    try {
+      localStorage.setItem(this.FONT_SIZE_KEY, String(this.fontSize));
+    } catch {}
   }
 
   private organizeSongsByCategory() {

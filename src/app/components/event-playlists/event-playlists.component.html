@@ -751,9 +751,9 @@
 
         <div class="lyrics-header-tools">
           <div class="zoom-group">
-            <button type="button" class="zoom-btn" (click)="zoomLyricsOut($event)" [disabled]="lyricsFontSize <= minLyricsFontSize">A-</button>
-            <button type="button" class="zoom-btn" (click)="resetLyricsZoom($event)">A</button>
-            <button type="button" class="zoom-btn" (click)="zoomLyricsIn($event)" [disabled]="lyricsFontSize >= maxLyricsFontSize">A+</button>
+            <button type="button" class="zoom-btn" (click)="zoomLyricsOut($event)" [disabled]="lyricsFontSize <= minLyricsFontSize" title="Hacer letra más pequeña">A-</button>
+            <button type="button" class="zoom-btn" (click)="resetLyricsZoom($event)" title="Restablecer tamaño (18px)">{{ lyricsFontSize }}px</button>
+            <button type="button" class="zoom-btn" (click)="zoomLyricsIn($event)" [disabled]="lyricsFontSize >= maxLyricsFontSize" title="Hacer letra más grande">A+</button>
           </div>
 
           <button
@@ -894,6 +894,29 @@
           (click)="goToPrevSong()"
           title="Canción anterior">
           ←
+        </button>
+        <button
+          type="button"
+          class="hud-btn"
+          [disabled]="lyricsFontSize <= minLyricsFontSize"
+          (click)="zoomLyricsOut($event)"
+          title="Letra más pequeña">
+          A-
+        </button>
+        <button
+          type="button"
+          class="hud-btn"
+          (click)="resetLyricsZoom($event)"
+          title="Tamaño actual (toca para restablecer)">
+          {{ lyricsFontSize }}px
+        </button>
+        <button
+          type="button"
+          class="hud-btn"
+          [disabled]="lyricsFontSize >= maxLyricsFontSize"
+          (click)="zoomLyricsIn($event)"
+          title="Letra más grande">
+          A+
         </button>
         <button
           type="button"
